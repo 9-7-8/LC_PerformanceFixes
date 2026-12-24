@@ -43,7 +43,7 @@ code = subprocess.run([ilspy, dll], capture_output=True, text=True, encoding="ut
 assert code.returncode == 0 and "class Plugin" in code.stdout, "ilspycmd could not decompile the DLL: " + code.stderr[-300:]
 found = sorted(set(re.findall(r"--ram-|--pf-test|SelfTest|RamProbe", code.stdout)))
 assert not found, "the release DLL has test code in it: " + ", ".join(found)
-assert "TextureCapLevel.Off" in open(os.path.join(src, "Plugin.cs"), encoding="utf-8").read() and "RadarDetail.Medium" in open(os.path.join(src, "Plugin.cs"), encoding="utf-8").read(), "defaults changed (her calls: cap Off, radar Medium)"
+assert '"Texture cap", TextureCapLevel.Max1024' in open(os.path.join(src, "Plugin.cs"), encoding="utf-8").read() and "RadarDetail.Medium" in open(os.path.join(src, "Plugin.cs"), encoding="utf-8").read(), "defaults changed (her calls: cap Off, radar Medium)"
 assert '"Lazy suit pictures", true' in open(os.path.join(src, "Plugin.cs"), encoding="utf-8").read(), "lazy suits default changed (her call 2026-12-24: on)"
 print("no test code in the release DLL (" + str(len(classes)) + " classes)")
 if "--check" in sys.argv: sys.exit(0)

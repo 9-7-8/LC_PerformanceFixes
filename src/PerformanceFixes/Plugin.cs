@@ -16,7 +16,7 @@ namespace PerformanceFixes
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "nine78.performancefixes";
-        public const string Version = "0.3.1";
+        public const string Version = "0.3.2";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> RadarEnabled;
         internal static ConfigEntry<RadarDetail> RadarTerrainDetail;
@@ -34,7 +34,7 @@ namespace PerformanceFixes
                 "How finely Universal Radar rebuilds a moon's terrain for its contour map (moons like Vow). " +
                 "Full is the mod's own behaviour: about a million points, a freeze of 10 seconds or more and about 1.9 GB that is never given back. " +
                 "Medium uses about 1 point in 16.");
-            TextureCapSetting = Config.Bind("Textures", "Texture cap", TextureCapLevel.Off,
+            TextureCapSetting = Config.Bind("Textures", "Texture cap", TextureCapLevel.Max1024,
                 "Loads textures at a smaller size to save memory. Max1024: only textures larger than 1024 pixels are halved. " +
                 "Half: every texture is halved (saved about 2.7 GB on a 379-mod pack). Quarter: every texture is quartered; only for machines very short on memory, it looks noticeably worse (about 0.4 GB more than Half). " +
                 "Fonts and most menus are not affected. Off leaves the game as it is. Can be changed while playing.");

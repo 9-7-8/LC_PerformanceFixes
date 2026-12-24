@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.2
+- The texture cap now defaults to `Max1024` with the game's own textures left alone (it was Off). If you already have a settings file, your own value is kept; set `Texture cap` to `Off` to change no textures.
+
 ## 0.3.1
 - Fixed: with the texture cap at Max1024 the mod caused two harmless "doesn't have a texture property" errors in the log each session.
 

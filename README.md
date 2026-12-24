@@ -127,7 +127,7 @@ the first `GetTypes()` over every assembly, and it only moved from one plugin's 
 | Universal Radar / Terrain detail | Medium | Full, High, Medium, Low |
 | Universal Radar / Enabled | true | true, false |
 | Suits / Lazy suit pictures | true | true, false (needs a restart) |
-| Textures / Texture cap | Off | Off, Max1024, Half, Quarter |
+| Textures / Texture cap | Max1024 | Off, Max1024, Half, Quarter |
 | Textures / Leave vanilla textures alone | true | true, false (needs a restart; Max1024 only) |
 | Loading banner / Banner at the top | true | true, false |
 | Start-up / Fast type lookups | true | true, false (needs a restart; read by the patcher) |
@@ -174,6 +174,10 @@ pages at once and after 3 s, a suit change, and the state 50 s later).
 0.3.0: the same scripted run on a copy of a real save with the texture cap at Off, Max1024, Half and Quarter, with pictures
 outdoors, inside the building and of a monster; fast type lookups off against on; the Esc menu opened while the loading
 banner was up (banner hidden, back after closing).
+
+0.3.2: one run of the 379-mod pack with no settings file, so every setting at its default (cap Max1024, the game's own
+textures left alone): 9,488 MB in the ship and 9,514 MB landed on Vow, 237 textures replaced, 100 left alone, no errors
+from this mod.
 
 0.3.1: three two-copy LAN runs on one PC with a small pack (core mods, More Suits, TooManySuits, Gradient Suits, Universal
 Radar, TerraMesh), cap at Max1024, a landing on Vow with the host changing suits while the client joins: both sides ended

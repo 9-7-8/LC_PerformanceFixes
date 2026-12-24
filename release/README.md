@@ -8,7 +8,7 @@
 - **Hundreds of megabytes held by suits nobody is wearing (More Suits).** More Suits loads every suit's picture when the lobby starts and keeps them all. With this mod a suit's picture loads when it is on the rack page you are looking at or somebody wears it. With 136 suits that freed 0.7 GB. Turning a rack page shows grey suits for a second or two while they load.
 - **The loading banner covering the screen while a moon loads.** It moves to a strip at the top, stops darkening the screen, and hides while a menu is open, so you can keep using the ship (terminal, suits, arcade) while you wait.
 - **Slow start-up.** Many mods use a slow search inside Harmony while they load; this mod makes that search fast. On a 379-mod pack the main menu came up about 25 seconds sooner.
-- **Too much memory used by textures (optional, off by default).** Set `Texture cap` to `Max1024` and only mods' textures larger than 1024 pixels are made smaller (the game's own are left alone unless you switch that off; 0.8 GB less on a 379-mod pack), or to `Half` and every texture loads at half size (that freed 2.7 GB on the same pack). The game draws at low resolution, so it is hard to see; fonts and menus are not touched.
+- **Too much memory used by mods' oversized textures.** By default (`Texture cap` at `Max1024`) mods' textures larger than 1024 pixels are made smaller while the game loads; the game's own textures are left alone. That was 0.8 GB less on a 379-mod pack, with no difference we could see in side-by-side pictures. Set it to `Off` to change nothing, or to `Half` and every texture loads at half size (that freed 2.7 GB on the same pack). The game draws at low resolution, so it is hard to see; fonts and menus are not touched.
 
 Each fix has its own setting, and a fix for a mod you don't have does nothing.
 
@@ -19,7 +19,7 @@ Each fix has its own setting, and a fix for a mod you don't have does nothing.
 | Universal Radar / Terrain detail | Medium | Full, High, Medium or Low. Full is Universal Radar's own behaviour. |
 | Universal Radar / Enabled | true | Switch for the terrain fix. |
 | Suits / Lazy suit pictures | true | Switch for lazy suit pictures. Takes effect after a restart. |
-| Textures / Texture cap | Off | Off, Max1024, Half or Quarter. Quarter is for machines very short on memory: it looks noticeably worse. |
+| Textures / Texture cap | Max1024 | Off, Max1024, Half or Quarter. Quarter is for machines very short on memory: it looks noticeably worse. |
 | Textures / Leave vanilla textures alone | true | With Max1024, the game's own textures are never made smaller. Takes effect after a restart. |
 | Loading banner / Banner at the top | true | Switch for the banner fix. Can be changed while playing. |
 | Start-up / Fast type lookups | true | Switch for the start-up fix. Takes effect after a restart. |
