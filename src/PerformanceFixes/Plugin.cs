@@ -16,7 +16,7 @@ namespace PerformanceFixes
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "nine78.performancefixes";
-        public const string Version = "0.3.0";
+        public const string Version = "0.3.1";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> RadarEnabled;
         internal static ConfigEntry<RadarDetail> RadarTerrainDetail;

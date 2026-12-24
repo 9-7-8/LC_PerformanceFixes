@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1
+- Fixed: with the texture cap at Max1024 the mod caused two harmless "doesn't have a texture property" errors in the log each session.
+
 ## 0.3.0
 - Loading banner at the top (setting `Banner at the top`, on by default): while a moon loads, the banner and the players-loaded list other mods add sit in a strip at the top, the screen is no longer darkened, and the banner hides while the Esc menu, the terminal or the Ship Arcade screen is open. You can keep using the ship while you wait.
 - Texture cap level `Max1024`: only textures larger than 1024 pixels are made smaller (2048 becomes 1024); everything at 1024 or below keeps its size. Done while loading. New setting `Leave vanilla textures alone` (on by default): with Max1024 the game's own textures are never touched, only mods' textures. Measured on a 379-mod pack: 0.8 GB less in the ship with it on, 1.3 GB with it off. The Quarter level now says in its description that it looks noticeably worse and is meant for machines very short on memory.

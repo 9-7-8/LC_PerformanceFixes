@@ -130,6 +130,7 @@ namespace PerformanceFixes
             if (m == null) return;
             foreach (int id in m.GetTexturePropertyNameIDs())
             {
+                if (!m.HasTexture(id)) continue;
                 var t = m.GetTexture(id);
                 if (t == null || !byTexture.TryGetValue(t.GetInstanceID(), out var e)) continue;
                 e.lastNeeded = now;
@@ -204,6 +205,7 @@ namespace PerformanceFixes
             if (files == null) IndexFiles();
             foreach (int id in m.GetTexturePropertyNameIDs())
             {
+                if (!m.HasTexture(id)) continue;
                 var t = m.GetTexture(id);
                 if (t != null && byTexture.TryGetValue(t.GetInstanceID(), out var e) && !e.loaded && e.path != null) { e.loaded = true; e.lastNeeded = Time.realtimeSinceStartup; Load(e); }
             }

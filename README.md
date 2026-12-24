@@ -80,7 +80,7 @@ Unity refuses to toggle it on non-readable textures, which is nearly every textu
 asset texture (mipmapped, not crunch-compressed, not created at run time) the mod makes a new non-readable `Texture2D` in
 the same `graphicsFormat` at the size of the first mip level that fits in 1024, copies the remaining mip levels on the
 graphics card with `Graphics.CopyTexture`, and points every texture property of every `Material` and every
-`TerrainLayer` that used the original at the copy. It runs when the plugin starts, after each scene load and every 4 s
+`TerrainLayer` that used the original at the copy. Materials with a shader under `Hidden/` (Unity's internal ones) are skipped. It runs when the plugin starts, after each scene load and every 4 s
 while new textures appear, then calls `Resources.UnloadUnusedAssets()` so the originals are released. Textures referenced
 from somewhere other than a material or terrain layer (UI images, scripts holding a `Texture2D` field) keep the original.
 
@@ -175,7 +175,12 @@ pages at once and after 3 s, a suit change, and the state 50 s later).
 outdoors, inside the building and of a monster; fast type lookups off against on; the Esc menu opened while the loading
 banner was up (banner hidden, back after closing).
 
-Not tested: a second player; High and Low terrain detail; terrain moons other than Vow; the banner behind the terminal and Ship Arcade.
+0.3.1: three two-copy LAN runs on one PC with a small pack (core mods, More Suits, TooManySuits, Gradient Suits, Universal
+Radar, TerraMesh), cap at Max1024, a landing on Vow with the host changing suits while the client joins: both sides ended
+in the same state, no errors from this mod in either log on the last run. Not checked there: how the other player's suit
+looks.
+
+Not tested: a real second player on the full pack; High and Low terrain detail; terrain moons other than Vow; the banner behind the terminal and Ship Arcade.
 
 ## Build
 

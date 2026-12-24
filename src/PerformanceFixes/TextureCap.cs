@@ -101,11 +101,14 @@ namespace PerformanceFixes
             {
                 if (m == null || (made == 0 && !doneMaterials.Add(m.GetInstanceID()))) continue;
                 doneMaterials.Add(m.GetInstanceID());
+                // Unity's own internal materials (shader names under "Hidden/") log an error when some of their listed textures are asked for
+                if (m.shader == null || m.shader.name.StartsWith("Hidden/", StringComparison.Ordinal)) continue;
                 int n; try { n = m.shader != null ? m.shader.GetPropertyCount() : 0; } catch { continue; }
                 for (int i = 0; i < n; i++)
                 {
                     if (m.shader.GetPropertyType(i) != UnityEngine.Rendering.ShaderPropertyType.Texture) continue;
                     int id = m.shader.GetPropertyNameId(i);
+                    if (!m.HasTexture(id)) continue;      // a few built-in materials list a property they don't have; asking logs an error
                     var cur = m.GetTexture(id);
                     if (cur != null && small.TryGetValue(cur.GetInstanceID(), out var c) && c != null) { m.SetTexture(id, c); swaps++; }
                 }
