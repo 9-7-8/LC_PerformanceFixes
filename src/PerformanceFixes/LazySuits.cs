@@ -198,7 +198,7 @@ namespace PerformanceFixes
         static int CountLoaded() { int n = 0; foreach (var e in byTexture.Values) if (e.loaded) n++; return n; }
 
         /// <summary>For other mods: the suit pictures on this material are decoded now (blocking) if they were held back.</summary>
-        public static void EnsureLoaded(Material m)
+        internal static void EnsureLoaded(Material m)
         {
             if (m == null || !Active) return;
             if (files == null) IndexFiles();

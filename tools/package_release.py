@@ -15,7 +15,7 @@ manifest = {
     "name": "978s_Performance_Fixes",
     "version_number": version,
     "website_url": "https://github.com/9-7-8/LC_PerformanceFixes",
-    "description": "Memory and freeze fixes other performance mods don't cover: no more long freeze and 1.5 GB jump on Vow with Universal Radar, and an optional texture cap that freed 2.7 GB on a big pack.",
+    "description": "Memory and freeze fixes other performance mods don't cover: suit pictures load only when seen or worn, no long freeze and 1.5 GB jump on Vow with Universal Radar, and an optional texture cap.",
     "dependencies": ["BepInEx-BepInExPack-5.4.2305"],
 }
 assert len(manifest["description"]) <= 250, len(manifest["description"])
@@ -39,6 +39,7 @@ assert code.returncode == 0 and "class Plugin" in code.stdout, "ilspycmd could n
 found = sorted(set(re.findall(r"--ram-|--pf-test|SelfTest|RamProbe", code.stdout)))
 assert not found, "the release DLL has test code in it: " + ", ".join(found)
 assert "TextureCapLevel.Off" in open(os.path.join(src, "Plugin.cs"), encoding="utf-8").read() and "RadarDetail.Medium" in open(os.path.join(src, "Plugin.cs"), encoding="utf-8").read(), "defaults changed (her calls: cap Off, radar Medium)"
+assert '"Lazy suit pictures", true' in open(os.path.join(src, "Plugin.cs"), encoding="utf-8").read(), "lazy suits default changed (her call 2026-12-24: on)"
 print("no test code in the release DLL (" + str(len(classes)) + " classes)")
 if "--check" in sys.argv: sys.exit(0)
 

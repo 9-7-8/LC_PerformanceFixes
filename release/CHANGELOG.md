@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+- Lazy suit pictures (setting `Lazy suit pictures`, on by default; needs More Suits): a suit's picture loads when the suit is on the rack page you are looking at or somebody wears it, and is let go in orbit when unused. Measured on a 379-mod pack with 136 More Suits suits: 0.7 GB less in the ship. Turning a rack page shows plain grey suits for a second or two while their pictures load.
+- Every fix has its own switch (new: `Universal Radar / Enabled`), and all settings show in LethalConfig; the ones that need a restart say so.
+- For other mods: `PerformanceFixes.Api.EnsureSuitLoaded(material)` and `Api.LazySuitsActive`.
+
 ## 0.1.0
 - First version.
 - Universal Radar terrain detail (setting `Terrain detail`, default Medium): when Universal Radar rebuilds a moon's terrain for its contour map (moons such as Vow), it now uses about 1 point in 16. Measured on a 379-mod pack: the rebuild took 1.2 s where it took 10.7 s, and added 54 MB where it added 1,511 MB that was never given back.
