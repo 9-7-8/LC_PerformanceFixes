@@ -49,7 +49,7 @@ namespace PerformanceFixes
                 RadarDetail.Low => 16384,
                 _ => -1,
             };
-            if (target > 0 && !config.useBounds && config.targetVertexCount <= 0) config.targetVertexCount = target;
+            if (Plugin.RadarEnabled.Value && target > 0 && !config.useBounds && config.targetVertexCount <= 0) config.targetVertexCount = target;
         }
 
         static void MeshifyPostfix(Terrain terrain, GameObject __result, Stopwatch __state)
