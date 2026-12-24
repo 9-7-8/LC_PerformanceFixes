@@ -24,6 +24,11 @@ with open(at("release", "icon.png"), "rb") as f:
 
 dll = os.path.join(src, "bin", "Release", "netstandard2.1", "PerformanceFixes.dll")
 subprocess.run(["dotnet", "build", "-c", "Release", src, "-v", "q", "-nologo"], check=True)
+psrc = at("src", "PerformanceFixes.Patcher")
+pdll = os.path.join(psrc, "bin", "Release", "netstandard2.1", "PerformanceFixes.Patcher.dll")
+subprocess.run(["dotnet", "build", "-c", "Release", psrc, "-v", "q", "-nologo"], check=True)
+assert f"<Version>{version}</Version>" in open(os.path.join(psrc, "PerformanceFixes.Patcher.csproj"), encoding="utf-8").read(), "the patcher has another version"
+for s_ in glob.glob(os.path.join(psrc, "*.cs")): assert os.path.getmtime(pdll) >= os.path.getmtime(s_), "build the patcher again"
 for s in glob.glob(os.path.join(src, "*.cs")) + [os.path.join(src, "PerformanceFixes.csproj")]:
     assert os.path.getmtime(dll) >= os.path.getmtime(s), "build again: " + os.path.basename(s) + " is newer than the DLL"
 
@@ -45,15 +50,17 @@ if "--check" in sys.argv: sys.exit(0)
 
 out = at("release", f"978s_Performance_Fixes-{version}.zip")
 inner = "BepInEx/plugins/PerformanceFixes/PerformanceFixes.dll"
+pinner = "BepInEx/patchers/PerformanceFixes/PerformanceFixes.Patcher.dll"
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("manifest.json", json.dumps(manifest, indent=2))
     for name in ("icon.png", "README.md", "CHANGELOG.md"): z.write(at("release", name), name)
     z.write(at("LICENSE"), "LICENSE")
     z.write(dll, inner)
+    z.write(pdll, pinner)
 with zipfile.ZipFile(out) as z:
-    assert set(z.namelist()) == {"manifest.json", "icon.png", "README.md", "CHANGELOG.md", "LICENSE", inner}, z.namelist()
+    assert set(z.namelist()) == {"manifest.json", "icon.png", "README.md", "CHANGELOG.md", "LICENSE", inner, pinner}, z.namelist()
     for i in z.infolist(): print("  ", i.filename, i.file_size)
 # private names, user paths, session ids: in the DLL and every packaged text
-r = subprocess.run([sys.executable, "-I", at("tools", "check_private.py"), dll, at("release", "README.md"), at("release", "CHANGELOG.md"), at("README.md")])
+r = subprocess.run([sys.executable, "-I", at("tools", "check_private.py"), dll, pdll, at("release", "README.md"), at("release", "CHANGELOG.md"), at("README.md")])
 assert r.returncode == 0, "check_private found something"
 print("PACKAGE", out, os.path.getsize(out) // 1024, "KB")

@@ -74,6 +74,43 @@ Measured (same pack, one landing on Vow, terrain detail Medium in both):
 Applying it took 0.39 s; time to the main menu was unchanged. Two views inside the ship were compared side by side with no
 visible difference. Suits, monsters, outdoors and interiors have not been compared yet, and Quarter has not been run.
 
+**Max1024** shrinks only textures whose longer side is over 1024 px. `Texture2D.ignoreMipmapLimit` can't be used for that:
+Unity refuses to toggle it on non-readable textures, which is nearly every texture from a mod's bundle. So for each such
+asset texture (mipmapped, not crunch-compressed, not created at run time) the mod makes a new non-readable `Texture2D` in
+the same `graphicsFormat` at the size of the first mip level that fits in 1024, copies the remaining mip levels on the
+graphics card with `Graphics.CopyTexture`, and points every texture property of every `Material` and every
+`TerrainLayer` that used the original at the copy. It runs when the plugin starts, after each scene load and every 4 s
+while new textures appear, then calls `Resources.UnloadUnusedAssets()` so the originals are released. Textures referenced
+from somewhere other than a material or terrain layer (UI images, scripts holding a `Texture2D` field) keep the original.
+
+Measured on a copy of a real save, lazy suits on in both: in the ship 10,073 to 8,809 MB, landed on Vow 10,398 to
+9,051 MB; about 390 textures replaced in passes of about 0.1 s; about 145 left alone.
+
+### Loading banner at the top
+A `MonoBehaviour` that, in `LateUpdate` and only while `HUDManager.LoadingScreen`'s `IsLoading` is set, scales the banner's
+root to 0.6, moves it so its background sits just under the top edge of the canvas, disables its `DarkenScreen` graphic,
+and sets a `CanvasGroup` alpha of 0 while the terminal, a special menu, the quick menu or Ship Arcade's overlay is open.
+Other mods that write into `HUDManager.loadingText` (LoadingInfo's players-loaded list) move with it. Everything is put back
+when loading ends or the setting is switched off. No patch.
+
+### Fast type lookups (the patcher)
+`BepInEx/patchers/PerformanceFixes/PerformanceFixes.Patcher.dll` is a preloader patcher that changes no assembly; it is
+there so its Harmony prefix on `HarmonyLib.AccessTools.TypeByName(string)` is in place before the first plugin loads.
+Harmony's own search calls `GetTypes()` on every loaded assembly and compares every type's `FullName`, then every `Name`,
+on each call; the first time that makes the runtime load every type of every mod, and a type that isn't there costs two
+full passes. Mods call it for soft dependencies while they load.
+
+The prefix answers in the same order with less work: `Type.GetType(name)`; then `Assembly.GetType(name)` on each loaded
+assembly in load order (a name-table lookup that loads no other type); and only for a name without a dot, the short-name
+match Harmony falls back to, from a list of every type that is built once and extended as assemblies load. Hits are
+remembered; misses are not, because the type can arrive with a later assembly. A miss returns null as Harmony does, without
+Harmony's warning line. The main plugin logs the number of searches and the time they took once the ship is reached.
+
+Measured on the 379-mod pack, one launch each, same build with the setting off and on: all plugins loaded in 79.8 s
+against 56.6 s; main menu reached 114.9 s against 89.9 s after launch. With it on, 28 searches took 0.11 s in all and the
+full type list was never needed. A first version that kept Harmony's full list in a dictionary saved nothing: the cost is
+the first `GetTypes()` over every assembly, and it only moved from one plugin's start-up to another's.
+
 ## Settings (`BepInEx/config/nine78.performancefixes.cfg`)
 
 | Section / key | Default | Values |
@@ -81,7 +118,9 @@ visible difference. Suits, monsters, outdoors and interiors have not been compar
 | Universal Radar / Terrain detail | Medium | Full, High, Medium, Low |
 | Universal Radar / Enabled | true | true, false |
 | Suits / Lazy suit pictures | true | true, false (needs a restart) |
-| Textures / Texture cap | Off | Off, Half, Quarter |
+| Textures / Texture cap | Off | Off, Max1024, Half, Quarter |
+| Loading banner / Banner at the top | true | true, false |
+| Start-up / Fast type lookups | true | true, false (needs a restart; read by the patcher) |
 
 All settings are registered with LethalConfig (soft dependency); the ones that need a restart are marked. Everything is client-side.
 
@@ -96,6 +135,8 @@ All settings are registered with LethalConfig (soft dependency); the ones that n
 | `UnityEngine.ImageConversion.LoadImage(Texture2D, byte[])` | prefix | inside that call only: placeholder instead of the decode |
 | `UnityEngine.Texture2D.Apply(bool, bool)` | prefix | inside that call only: keeps held-back textures readable |
 
+| `HarmonyLib.AccessTools.TypeByName(string)` (Harmony, from the patcher) | prefix | answers the search without walking every type |
+
 No game method is patched. The radar patches are applied only when both mods are installed; if either method is not found the mod
 logs a warning and leaves them alone.
 
@@ -105,7 +146,9 @@ logs a warning and leaves them alone.
 - `src/PerformanceFixes/RadarTerrain.cs`: the Universal Radar terrain detail fix.
 - `src/PerformanceFixes/TextureCap.cs`: the texture cap.
 - `src/PerformanceFixes/LazySuits.cs`: lazy suit pictures.
+- `src/PerformanceFixes/LoadingBanner.cs`: the loading banner.
 - `src/PerformanceFixes/LethalConfigSupport.cs`: LethalConfig registration.
+- `src/PerformanceFixes.Patcher/FastTypeLookup.cs`: the preloader patcher with the fast type lookups.
 - `tools/package_release.py`: builds the release zip and refuses test code or private names; `tools/check_private.py`; `tools/make_icon.py`.
 
 ## How it was tested
@@ -122,7 +165,7 @@ Not tested: a second player; Suit Tailor recolours of More Suits suits; High and
 
 ## Build
 
-`dotnet build -c Release src/PerformanceFixes` (the project file points at a local game install and a mod profile for its
+`dotnet build -c Release src/PerformanceFixes` and `dotnet build -c Release src/PerformanceFixes.Patcher` (the project files point at a local game install and a mod profile for their
 references). `python -I tools/package_release.py` makes `release/978s_Performance_Fixes-<version>.zip`.
 
 ## Licence

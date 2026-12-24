@@ -16,12 +16,13 @@ namespace PerformanceFixes
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "nine78.performancefixes";
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> RadarEnabled;
         internal static ConfigEntry<RadarDetail> RadarTerrainDetail;
         internal static ConfigEntry<TextureCapLevel> TextureCapSetting;
         internal static ConfigEntry<bool> LazySuitsSetting;
+        internal static ConfigEntry<bool> BannerSetting;
 
         void Awake()
         {
@@ -39,13 +40,32 @@ namespace PerformanceFixes
             LazySuitsSetting = Config.Bind("Suits", "Lazy suit pictures", true,
                 "More Suits loads every suit's picture when the lobby starts and keeps them all (about 740 MB for 136 suits). Off: as More Suits does it. " +
                 "On: a suit's picture loads when the suit is on the rack page you can see or somebody wears it. Takes effect at the next lobby.");
+            BannerSetting = Config.Bind("Loading banner", "Banner at the top", true,
+                "The landing 'loading' banner (with the players-loaded list other mods add) sits in a strip at the top, doesn't darken the screen, " +
+                "and hides while the Esc menu, the terminal or the Ship Arcade screen is open. Off: the game's own banner. Can be changed while playing.");
             TextureCap.Init(this);
+            LoadingBanner.Init(this);
+            StartCoroutine(ReportTypeLookups());
             var harmony = new Harmony(Guid);
             if (Chainloader.PluginInfos.ContainsKey("voxx.TerraMesh") && Chainloader.PluginInfos.ContainsKey("ScienceBird.UniversalRadar"))
                 RadarTerrain.Patch(harmony);
             if (LazySuitsSetting.Value) LazySuits.Patch(harmony, this);
             LethalConfigSupport.TryRegister(Config, "Memory and freeze fixes the other performance mods don't cover. Each fix has its own switch.", Logger,
-                "Universal Radar/Enabled", "Universal Radar/Terrain detail", "Textures/Texture cap");
+                "Universal Radar/Enabled", "Universal Radar/Terrain detail", "Textures/Texture cap", "Loading banner/Banner at the top");
+        }
+
+        // One line once the ship is reached: what the start-up part (the patcher) did.
+        System.Collections.IEnumerator ReportTypeLookups()
+        {
+            while (StartOfRound.Instance == null || StartOfRound.Instance.localPlayerController == null) yield return new UnityEngine.WaitForSecondsRealtime(2f);
+            try
+            {
+                var t = System.Type.GetType("PerformanceFixes.Patcher.Entry, PerformanceFixes.Patcher", false);
+                if (t == null) yield break;
+                int calls = (int)t.GetField("Calls").GetValue(null); double sec = (double)t.GetField("Seconds").GetValue(null); int walks = (int)t.GetField("Walks").GetValue(null);
+                if (calls > 0) Logger.LogInfo($"Fast type lookups: {calls} searches answered in {sec:0.00} s so far ({(walks > 0 ? "the full type list was needed" : "the full type list was never needed")}).");
+            }
+            catch { }
         }
     }
 

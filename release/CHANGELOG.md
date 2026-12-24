@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- Loading banner at the top (setting `Banner at the top`, on by default): while a moon loads, the banner and the players-loaded list other mods add sit in a strip at the top, the screen is no longer darkened, and the banner hides while the Esc menu, the terminal or the Ship Arcade screen is open. You can keep using the ship while you wait.
+- Texture cap level `Max1024`: only textures larger than 1024 pixels are made smaller (2048 becomes 1024); everything at 1024 or below keeps its size. Done while loading.
+- Fast type lookups (setting `Fast type lookups`, on by default): a start-up speed-up for a slow search inside Harmony that many mods use while they load. On a 379-mod pack the main menu came up about 25 seconds sooner (one comparison).
+
 ## 0.2.0
 - Lazy suit pictures (setting `Lazy suit pictures`, on by default; needs More Suits): a suit's picture loads when the suit is on the rack page you are looking at or somebody wears it, and is let go in orbit when unused. Measured on a 379-mod pack with 136 More Suits suits: 0.7 GB less in the ship. Turning a rack page shows plain grey suits for a second or two while their pictures load.
 - Every fix has its own switch (new: `Universal Radar / Enabled`), and all settings show in LethalConfig; the ones that need a restart say so.
