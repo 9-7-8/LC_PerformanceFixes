@@ -3,8 +3,8 @@ using UnityEngine.SceneManagement;
 
 namespace PerformanceFixes
 {
-    /// <summary>Loads every mipmapped texture at half (or quarter) size. Measured 2026-12-24 on a 379-mod pack: Half took
-    /// 2 s to apply and lowered the game's commit by 1.9 GB; it reverses when turned off. Textures without mipmaps
+    /// <summary>Loads every mipmapped texture at half (or quarter) size. Measured 2026-12-24 on a 379-mod pack: Half
+    /// lowered the game's commit by 2.7 GB in the ship (10,887 to 8,148 MB); it reverses when turned off. Textures without mipmaps
     /// (fonts, most UI) and textures mods make at run time are not affected by Unity's limit.</summary>
     static class TextureCap
     {

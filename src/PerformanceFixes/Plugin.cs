@@ -8,12 +8,13 @@ namespace PerformanceFixes
 {
     /// <summary>978's Performance Fixes: memory and freeze fixes the other performance mods don't cover.
     /// Each fix has its own setting; a fix whose mod isn't installed does nothing.</summary>
-    [BepInPlugin(Guid, "978's Performance Fixes", "0.0.1")]
+    [BepInPlugin(Guid, "978's Performance Fixes", Version)]
     [BepInDependency("voxx.TerraMesh", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ScienceBird.UniversalRadar", BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "nine78.performancefixes";
+        public const string Version = "0.1.0";
         internal static ManualLogSource Log;
         internal static ConfigEntry<RadarDetail> RadarTerrainDetail;
         internal static ConfigEntry<TextureCapLevel> TextureCapSetting;
