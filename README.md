@@ -84,8 +84,16 @@ graphics card with `Graphics.CopyTexture`, and points every texture property of 
 while new textures appear, then calls `Resources.UnloadUnusedAssets()` so the originals are released. Textures referenced
 from somewhere other than a material or terrain layer (UI images, scripts holding a `Texture2D` field) keep the original.
 
-Measured on a copy of a real save, lazy suits on in both: in the ship 10,073 to 8,809 MB, landed on Vow 10,398 to
-9,051 MB; about 390 textures replaced in passes of about 0.1 s; about 145 left alone.
+`Leave vanilla textures alone` (default true) skips the game's own textures. Unity can't say where a loaded texture came
+from, so `VanillaTextures.cs` holds the name and size of the 156 textures over 1024 px in Lethal Company v81's data files
+(generated from a scan of the files); a mod texture with the same name and size is skipped too, and a later game version's
+new large textures are not in the list until it is regenerated. Half and Quarter use Unity's global limit and cannot exempt
+single textures.
+
+Measured on a copy of a real save with a fixed map seed, lazy suits on in all (commit in the ship / landed on Vow):
+Off 10,276 / 10,375 MB; Max1024 with the game's textures left alone 9,447 / 9,470 MB (235 textures replaced, 192 of the
+game's not touched); Max1024 on everything 8,997 / 9,030 MB (about 390 replaced); Half 7,995 / 8,035 MB; Quarter 7,546 /
+7,550 MB. Passes take about 0.1 s.
 
 ### Loading banner at the top
 A `MonoBehaviour` that, in `LateUpdate` and only while `HUDManager.LoadingScreen`'s `IsLoading` is set, scales the banner's
@@ -120,6 +128,7 @@ the first `GetTypes()` over every assembly, and it only moved from one plugin's 
 | Universal Radar / Enabled | true | true, false |
 | Suits / Lazy suit pictures | true | true, false (needs a restart) |
 | Textures / Texture cap | Off | Off, Max1024, Half, Quarter |
+| Textures / Leave vanilla textures alone | true | true, false (needs a restart; Max1024 only) |
 | Loading banner / Banner at the top | true | true, false |
 | Start-up / Fast type lookups | true | true, false (needs a restart; read by the patcher) |
 
@@ -145,7 +154,7 @@ logs a warning and leaves them alone.
 
 - `src/PerformanceFixes/Plugin.cs`: settings and start-up.
 - `src/PerformanceFixes/RadarTerrain.cs`: the Universal Radar terrain detail fix.
-- `src/PerformanceFixes/TextureCap.cs`: the texture cap.
+- `src/PerformanceFixes/TextureCap.cs`: the texture cap. `VanillaTextures.cs`: the list of the game's own large textures.
 - `src/PerformanceFixes/LazySuits.cs`: lazy suit pictures.
 - `src/PerformanceFixes/LoadingBanner.cs`: the loading banner.
 - `src/PerformanceFixes/LethalConfigSupport.cs`: LethalConfig registration.

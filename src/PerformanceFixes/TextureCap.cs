@@ -23,7 +23,7 @@ namespace PerformanceFixes
         static readonly Dictionary<int, Texture2D> small = new Dictionary<int, Texture2D>();   // original id -> its copy
         static readonly HashSet<int> doneMaterials = new HashSet<int>();
         static int[] ids = new int[64];
-        static long savedBytes; static int replaced, skipped;
+        static long savedBytes; static int replaced, skipped, vanilla;
         static bool cleanupWanted;
 
         internal static void Init(MonoBehaviour host)
@@ -86,6 +86,7 @@ namespace PerformanceFixes
             {
                 if (t == null || !seen.Add(t.GetInstanceID())) continue;
                 if (t.width <= Keep && t.height <= Keep) continue;
+                if (Plugin.LeaveVanilla.Value && VanillaTextures.Is(t)) { vanilla++; continue; }      // the game's own: left alone
                 if (t.mipmapCount <= 1 || t.GetInstanceID() < 0) { skipped++; continue; }   // no smaller levels to use; or made at run time (its maker may write to it)
                 Texture2D c = null;
                 try { c = MakeSmall(t); } catch (Exception e) { Plugin.Log.LogDebug($"Texture cap: {t.name}: {e.Message}"); }
@@ -120,7 +121,7 @@ namespace PerformanceFixes
             {
                 cleanupWanted = true;
                 Plugin.Log.LogInfo($"Texture cap Max1024: {made:N0} textures over {Keep} px replaced by smaller copies in {sw.Elapsed.TotalSeconds:0.00} s ({why}); " +
-                    $"{replaced:N0} so far, about {savedBytes / 1048576:N0} MB to give back, {skipped:N0} left alone; {swaps:N0} material slots changed.");
+                    $"{replaced:N0} so far, about {savedBytes / 1048576:N0} MB to give back, {skipped:N0} left alone, {vanilla:N0} of the game's own not touched; {swaps:N0} material slots changed.");
             }
         }
 

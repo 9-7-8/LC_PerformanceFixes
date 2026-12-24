@@ -23,6 +23,7 @@ namespace PerformanceFixes
         internal static ConfigEntry<TextureCapLevel> TextureCapSetting;
         internal static ConfigEntry<bool> LazySuitsSetting;
         internal static ConfigEntry<bool> BannerSetting;
+        internal static ConfigEntry<bool> LeaveVanilla;
 
         void Awake()
         {
@@ -37,6 +38,9 @@ namespace PerformanceFixes
                 "Loads textures at a smaller size to save memory. Max1024: only textures larger than 1024 pixels are halved. " +
                 "Half: every texture is halved (saved about 2.7 GB on a 379-mod pack). Quarter: every texture is quartered; only for machines very short on memory, it looks noticeably worse (about 0.4 GB more than Half). " +
                 "Fonts and most menus are not affected. Off leaves the game as it is. Can be changed while playing.");
+            LeaveVanilla = Config.Bind("Textures", "Leave vanilla textures alone", true,
+                "With Texture cap at Max1024, the game's own textures are never made smaller; only mods' textures are. " +
+                "Half and Quarter always shrink everything. Takes effect after a restart.");
             LazySuitsSetting = Config.Bind("Suits", "Lazy suit pictures", true,
                 "More Suits loads every suit's picture when the lobby starts and keeps them all (about 740 MB for 136 suits). Off: as More Suits does it. " +
                 "On: a suit's picture loads when the suit is on the rack page you can see or somebody wears it. Takes effect at the next lobby.");
