@@ -33,12 +33,13 @@ namespace PerformanceFixes
                 "Full is the mod's own behaviour: about a million points, a freeze of 10 seconds or more and about 1.9 GB that is never given back. " +
                 "Medium uses about 1 point in 16.");
             TextureCapSetting = Config.Bind("Textures", "Texture cap", TextureCapLevel.Off,
-                "Loads textures at a smaller size to save memory. Half saved about 2.7 GB on a 379-mod pack. " +
+                "Loads textures at a smaller size to save memory. Max1024: only textures larger than 1024 pixels are halved. " +
+                "Half: every texture is halved (saved about 2.7 GB on a 379-mod pack). Quarter: every texture is quartered. " +
                 "Fonts and most menus are not affected. Off leaves the game as it is. Can be changed while playing.");
             LazySuitsSetting = Config.Bind("Suits", "Lazy suit pictures", true,
                 "More Suits loads every suit's picture when the lobby starts and keeps them all (about 740 MB for 136 suits). Off: as More Suits does it. " +
                 "On: a suit's picture loads when the suit is on the rack page you can see or somebody wears it. Takes effect at the next lobby.");
-            TextureCap.Init();
+            TextureCap.Init(this);
             var harmony = new Harmony(Guid);
             if (Chainloader.PluginInfos.ContainsKey("voxx.TerraMesh") && Chainloader.PluginInfos.ContainsKey("ScienceBird.UniversalRadar"))
                 RadarTerrain.Patch(harmony);
