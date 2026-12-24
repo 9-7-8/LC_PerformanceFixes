@@ -72,7 +72,8 @@ Measured (same pack, one landing on Vow, terrain detail Medium in both):
 | Landed on Vow | 10,957 MB | 8,195 MB |
 
 Applying it took 0.39 s; time to the main menu was unchanged. Two views inside the ship were compared side by side with no
-visible difference. Suits, monsters, outdoors and interiors have not been compared yet, and Quarter has not been run.
+visible difference. Quarter was run once: 7,492 MB in the ship against 7,950 MB at Half, with wall textures visibly smeared
+up close.
 
 **Max1024** shrinks only textures whose longer side is over 1024 px. `Texture2D.ignoreMipmapLimit` can't be used for that:
 Unity refuses to toggle it on non-readable textures, which is nearly every texture from a mod's bundle. So for each such
@@ -161,7 +162,11 @@ texture cap Off and with it at Half. No exceptions from this mod, Universal Rada
 Lazy suits: one more launch with it on, and one on a copy of a real save with a scripted rack test (pictures of four rack
 pages at once and after 3 s, a suit change, and the state 50 s later).
 
-Not tested: a second player; Suit Tailor recolours of More Suits suits; High and Low terrain detail; Quarter texture cap; terrain moons other than Vow.
+0.3.0: the same scripted run on a copy of a real save with the texture cap at Off, Max1024, Half and Quarter, with pictures
+outdoors, inside the building and of a monster; fast type lookups off against on; the Esc menu opened while the loading
+banner was up (banner hidden, back after closing).
+
+Not tested: a second player; High and Low terrain detail; terrain moons other than Vow; the banner behind the terminal and Ship Arcade.
 
 ## Build
 
