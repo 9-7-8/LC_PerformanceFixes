@@ -73,7 +73,7 @@ Measured (same pack, one landing on Vow, terrain detail Medium in both):
 
 Applying it took 0.39 s; time to the main menu was unchanged. Two views inside the ship were compared side by side with no
 visible difference. Quarter was run once: 7,492 MB in the ship against 7,950 MB at Half, with wall textures visibly smeared
-up close.
+up close. It stays as an option for machines very short on memory, with that warning in its description.
 
 **Max1024** shrinks only textures whose longer side is over 1024 px. `Texture2D.ignoreMipmapLimit` can't be used for that:
 Unity refuses to toggle it on non-readable textures, which is nearly every texture from a mod's bundle. So for each such

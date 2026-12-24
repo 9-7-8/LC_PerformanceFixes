@@ -35,7 +35,7 @@ namespace PerformanceFixes
                 "Medium uses about 1 point in 16.");
             TextureCapSetting = Config.Bind("Textures", "Texture cap", TextureCapLevel.Off,
                 "Loads textures at a smaller size to save memory. Max1024: only textures larger than 1024 pixels are halved. " +
-                "Half: every texture is halved (saved about 2.7 GB on a 379-mod pack). Quarter: every texture is quartered. " +
+                "Half: every texture is halved (saved about 2.7 GB on a 379-mod pack). Quarter: every texture is quartered; only for machines very short on memory, it looks noticeably worse (about 0.4 GB more than Half). " +
                 "Fonts and most menus are not affected. Off leaves the game as it is. Can be changed while playing.");
             LazySuitsSetting = Config.Bind("Suits", "Lazy suit pictures", true,
                 "More Suits loads every suit's picture when the lobby starts and keeps them all (about 740 MB for 136 suits). Off: as More Suits does it. " +

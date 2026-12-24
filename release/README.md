@@ -19,7 +19,7 @@ Each fix has its own setting, and a fix for a mod you don't have does nothing.
 | Universal Radar / Terrain detail | Medium | Full, High, Medium or Low. Full is Universal Radar's own behaviour. |
 | Universal Radar / Enabled | true | Switch for the terrain fix. |
 | Suits / Lazy suit pictures | true | Switch for lazy suit pictures. Takes effect after a restart. |
-| Textures / Texture cap | Off | Off, Max1024, Half or Quarter. |
+| Textures / Texture cap | Off | Off, Max1024, Half or Quarter. Quarter is for machines very short on memory: it looks noticeably worse. |
 | Loading banner / Banner at the top | true | Switch for the banner fix. Can be changed while playing. |
 | Start-up / Fast type lookups | true | Switch for the start-up fix. Takes effect after a restart. |
 

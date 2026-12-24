@@ -2,7 +2,7 @@
 
 ## 0.3.0
 - Loading banner at the top (setting `Banner at the top`, on by default): while a moon loads, the banner and the players-loaded list other mods add sit in a strip at the top, the screen is no longer darkened, and the banner hides while the Esc menu, the terminal or the Ship Arcade screen is open. You can keep using the ship while you wait.
-- Texture cap level `Max1024`: only textures larger than 1024 pixels are made smaller (2048 becomes 1024); everything at 1024 or below keeps its size. Done while loading.
+- Texture cap level `Max1024`: only textures larger than 1024 pixels are made smaller (2048 becomes 1024); everything at 1024 or below keeps its size. Done while loading. The Quarter level now says in its description that it looks noticeably worse and is meant for machines very short on memory.
 - Fast type lookups (setting `Fast type lookups`, on by default): a start-up speed-up for a slow search inside Harmony that many mods use while they load. On a 379-mod pack the main menu came up about 25 seconds sooner (one comparison).
 
 ## 0.2.0
