@@ -16,6 +16,7 @@ namespace PerformanceFixes
         public const string Guid = "nine78.performancefixes";
         internal static ManualLogSource Log;
         internal static ConfigEntry<RadarDetail> RadarTerrainDetail;
+        internal static ConfigEntry<TextureCapLevel> TextureCapSetting;
 
         void Awake()
         {
@@ -24,6 +25,10 @@ namespace PerformanceFixes
                 "How finely Universal Radar rebuilds a moon's terrain for its contour map (moons like Vow). " +
                 "Full is the mod's own behaviour: about a million points, a freeze of 10 seconds or more and about 1.9 GB that is never given back. " +
                 "Medium uses about 1 point in 16.");
+            TextureCapSetting = Config.Bind("Textures", "Texture cap", TextureCapLevel.Off,
+                "Loads textures at a smaller size to save memory. Half saved about 1.9 GB on a 379-mod pack. " +
+                "Fonts and most menus are not affected. Off leaves the game as it is. Can be changed while playing.");
+            TextureCap.Init();
             var harmony = new Harmony(Guid);
             if (Chainloader.PluginInfos.ContainsKey("voxx.TerraMesh") && Chainloader.PluginInfos.ContainsKey("ScienceBird.UniversalRadar"))
                 RadarTerrain.Patch(harmony);
