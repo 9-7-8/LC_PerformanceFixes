@@ -10,7 +10,6 @@ namespace PerformanceFixes
     static class VanillaTextures
     {
         public static bool Is(Texture2D t) => t != null && set.Contains(t.name + "|" + t.width + "|" + t.height);
-        public static int Count => set.Count;
         static readonly HashSet<string> set = new HashSet<string>(StringComparer.Ordinal)
         {
             "3|2048|2048",

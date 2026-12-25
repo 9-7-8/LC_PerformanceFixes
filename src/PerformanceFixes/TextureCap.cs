@@ -1,8 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace PerformanceFixes
@@ -20,10 +22,12 @@ namespace PerformanceFixes
     /// longer exist is dropped at the next pass.</summary>
     static class TextureCap
     {
-        const int Keep = 1024;
+        const int Keep = 1024;            // pixels on the longer side a texture may keep under Max1024
+        const string InternalShaders = "Hidden/";
+        const long BytesPerMB = 1048576;
         const float CheckEvery = 4f;      // seconds between looks at Unity's texture counter
         const float PassAtLeastEvery = 60f;   // a pass this often even if the counter didn't move
-        static bool touched;
+        static bool touched;              // the global mipmap limit was set by us and is not back at 0
         static readonly HashSet<int> seen = new HashSet<int>();              // textures looked at (originals and our copies)
         static readonly Dictionary<int, int> small = new Dictionary<int, int>();   // original id -> its copy's id
         static readonly HashSet<int> copies = new HashSet<int>();            // our copies' ids
@@ -57,7 +61,7 @@ namespace PerformanceFixes
             if (Selective) { try { Shrink(why); } catch (Exception e) { Plugin.Log.LogWarning("Texture cap Max1024: " + e.Message); } }
             if (want == 0 && !touched) return;   // never set by us: leave the game's value alone
             if (QualitySettings.globalTextureMipmapLimit == want) return;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var sw = Stopwatch.StartNew();
             QualitySettings.globalTextureMipmapLimit = want;
             touched = want != 0;
             Plugin.Log.LogInfo($"Texture cap {Plugin.TextureCapSetting.Value}: applied in {sw.Elapsed.TotalSeconds:0.00} s ({why}).");
@@ -85,8 +89,13 @@ namespace PerformanceFixes
             if (!SystemInfo.IsFormatSupported(t.graphicsFormat, FormatUsage.Sample)) return null;
             var c = new Texture2D(w, h, t.graphicsFormat, t.mipmapCount - skip, TextureCreationFlags.MipChain)
             {
-                name = t.name, filterMode = t.filterMode, anisoLevel = t.anisoLevel, mipMapBias = t.mipMapBias,
-                wrapModeU = t.wrapModeU, wrapModeV = t.wrapModeV, wrapModeW = t.wrapModeW,
+                name = t.name,
+                filterMode = t.filterMode,
+                anisoLevel = t.anisoLevel,
+                mipMapBias = t.mipMapBias,
+                wrapModeU = t.wrapModeU,
+                wrapModeV = t.wrapModeV,
+                wrapModeW = t.wrapModeW,
             };
             c.Apply(false, true);                                     // no copy in main memory
             for (int m = 0; m < c.mipmapCount; m++) Graphics.CopyTexture(t, 0, m + skip, c, 0, m);
@@ -96,7 +105,7 @@ namespace PerformanceFixes
 
         static void Shrink(string why)
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var sw = Stopwatch.StartNew();
             var textures = Resources.FindObjectsOfTypeAll<Texture2D>();
             try
             {
@@ -132,7 +141,7 @@ namespace PerformanceFixes
                 if (made > 0) cleanupWanted = true;
                 if (made > 0 || released > 0)
                     Plugin.Log.LogInfo($"Texture cap Max1024: {made:N0} textures over {Keep} px replaced by smaller copies in {sw.Elapsed.TotalSeconds:0.00} s ({why}); " +
-                        $"{replaced:N0} so far, about {savedBytes / 1048576:N0} MB to give back, {skipped:N0} left alone, {vanilla:N0} of the game's own not touched; {swaps:N0} material slots changed" +
+                        $"{replaced:N0} so far, about {savedBytes / BytesPerMB:N0} MB to give back, {skipped:N0} left alone, {vanilla:N0} of the game's own not touched; {swaps:N0} material slots changed" +
                         (released > 0 ? $"; {released:N0} earlier copies were freed with the things that used them." : "."));
             }
             finally { alive.Clear(); copyById.Clear(); used.Clear(); gone.Clear(); fresh.Clear(); }
@@ -173,11 +182,11 @@ namespace PerformanceFixes
                 alive.Add(m.GetInstanceID());
                 if (!doneMaterials.Add(m.GetInstanceID()) && !all) continue;
                 // Unity's own internal materials (shader names under "Hidden/") log an error when some of their listed textures are asked for
-                if (m.shader == null || m.shader.name.StartsWith("Hidden/", StringComparison.Ordinal)) continue;
-                int n; try { n = m.shader.GetPropertyCount(); } catch { continue; }
+                if (m.shader == null || m.shader.name.StartsWith(InternalShaders, StringComparison.Ordinal)) continue;
+                int n; try { n = m.shader.GetPropertyCount(); } catch { continue; }   // a shader that can't list its properties has nothing to swap
                 for (int i = 0; i < n; i++)
                 {
-                    if (m.shader.GetPropertyType(i) != UnityEngine.Rendering.ShaderPropertyType.Texture) continue;
+                    if (m.shader.GetPropertyType(i) != ShaderPropertyType.Texture) continue;
                     int id = m.shader.GetPropertyNameId(i);
                     if (!m.HasTexture(id)) continue;      // a few built-in materials list a property they don't have; asking logs an error
                     var c = CopyOf(m.GetTexture(id));
@@ -224,5 +233,7 @@ namespace PerformanceFixes
         static ulong TextureCount() => Texture.nonStreamingTextureCount + Texture.streamingTextureCount;
     }
 
+    /// <summary>Off changes nothing. Max1024 replaces only textures over 1024 px by smaller copies. Half and Quarter set
+    /// Unity's global mipmap limit to 1 and 2.</summary>
     public enum TextureCapLevel { Off, Max1024, Half, Quarter }
 }

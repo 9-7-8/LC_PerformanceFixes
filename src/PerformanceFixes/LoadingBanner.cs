@@ -13,12 +13,17 @@ namespace PerformanceFixes
     {
         const float Margin = 14f;          // canvas units from the top edge
         const float Scale = 0.6f;
+        const float PlacedWithin = 0.5f;   // canvas units: closer than this to the wanted place is left alone
+        const float ArcadeCheckSeconds = 0.25f;
+        const string ArcadeOverlayName = "ShipArcadeOverlay";   // Ship Arcade's screen; active only while someone plays
+        static readonly int IsLoading = Animator.StringToHash("IsLoading");
 
         RectTransform root, bg; CanvasGroup group; Graphic darken; RectTransform canvas;
         Vector3 homeScale; Vector2 homePos; bool placed, wasOn;
         GameObject arcade; float arcadeAt = -10f;
+        readonly Vector3[] corners = new Vector3[4];
 
-        internal static void Init(MonoBehaviour host)
+        internal static void Init()
         {
             var go = new GameObject("PerformanceFixes.LoadingBanner") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(go);
@@ -46,7 +51,7 @@ namespace PerformanceFixes
             var p = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             if (p != null && (p.inTerminalMenu || p.inSpecialMenu || (p.quickMenuManager != null && p.quickMenuManager.isMenuOpen))) return true;
             float now = Time.realtimeSinceStartup;
-            if (now - arcadeAt > 0.25f) { arcadeAt = now; arcade = GameObject.Find("ShipArcadeOverlay"); }   // active only while someone plays
+            if (now - arcadeAt > ArcadeCheckSeconds) { arcadeAt = now; arcade = GameObject.Find(ArcadeOverlayName); }
             return arcade != null && arcade.activeInHierarchy;
         }
 
@@ -57,7 +62,7 @@ namespace PerformanceFixes
             {
                 if (!Find()) return;
                 // only while the game says it is loading: when it isn't, the banner is the game's to put away
-                bool loading = false; try { loading = HUDManager.Instance.LoadingScreen.GetBool("IsLoading"); } catch { }
+                bool loading = false; try { loading = HUDManager.Instance.LoadingScreen.GetBool(IsLoading); } catch { }   // an animator that can't answer counts as not loading
                 bool on = Plugin.BannerSetting.Value && loading;
                 if (!on)
                 {
@@ -70,11 +75,11 @@ namespace PerformanceFixes
                 root.localScale = homeScale * Scale;
                 // put the top of the banner's background just under the top of the screen
                 var box = bg != null ? bg : root;
-                var corners = new Vector3[4]; box.GetWorldCorners(corners);
+                box.GetWorldCorners(corners);
                 float top = Mathf.Max(canvas.InverseTransformPoint(corners[1]).y, canvas.InverseTransformPoint(corners[2]).y);
                 float want = canvas.rect.yMax - Margin;
                 float delta = want - top;
-                if (Mathf.Abs(delta) > 0.5f)
+                if (Mathf.Abs(delta) > PlacedWithin)
                 {
                     var world = canvas.TransformVector(new Vector3(0, delta, 0));
                     root.position += world;

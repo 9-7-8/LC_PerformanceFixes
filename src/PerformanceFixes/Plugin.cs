@@ -1,22 +1,29 @@
+using System;
+using System.Collections;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using UnityEngine;
 
 namespace PerformanceFixes
 {
     /// <summary>978's Performance Fixes: memory and freeze fixes the other performance mods don't cover.
     /// Each fix has its own setting; a fix whose mod isn't installed does nothing.</summary>
     [BepInPlugin(Guid, "978's Performance Fixes", Version)]
-    [BepInDependency("voxx.TerraMesh", BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency("ScienceBird.UniversalRadar", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(RadarTerrain.TerraMeshGuid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(RadarTerrain.UniversalRadarGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LethalConfigSupport.Guid, BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency("x753.More_Suits", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(LazySuits.MoreSuitsGuid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "nine78.performancefixes";
-        public const string Version = "0.3.3";
+        public const string Version = "0.3.4";
+        // The patcher's public counters, read by name because the patcher is a separate DLL that may not be installed.
+        const string PatcherEntryType = "PerformanceFixes.Patcher.Entry, PerformanceFixes.Patcher";
+        const float ShipCheckSeconds = 2f;
+
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> RadarEnabled;
         internal static ConfigEntry<RadarDetail> RadarTerrainDetail;
@@ -52,10 +59,10 @@ namespace PerformanceFixes
                 "The landing 'loading' banner (with the players-loaded list other mods add) sits in a strip at the top, doesn't darken the screen, " +
                 "and hides while the Esc menu, the terminal or the Ship Arcade screen is open. Off: the game's own banner. Can be changed while playing.");
             TextureCap.Init(this);
-            LoadingBanner.Init(this);
+            LoadingBanner.Init();
             StartCoroutine(ReportTypeLookups());
             var harmony = new Harmony(Guid);
-            if (Chainloader.PluginInfos.ContainsKey("voxx.TerraMesh") && Chainloader.PluginInfos.ContainsKey("ScienceBird.UniversalRadar"))
+            if (Chainloader.PluginInfos.ContainsKey(RadarTerrain.TerraMeshGuid) && Chainloader.PluginInfos.ContainsKey(RadarTerrain.UniversalRadarGuid))
                 RadarTerrain.Patch(harmony);
             if (LazySuitsSetting.Value) LazySuits.Patch(harmony, this);
             LethalConfigSupport.TryRegister(Config, "Memory and freeze fixes the other performance mods don't cover. Each fix has its own switch.", Logger,
@@ -63,20 +70,21 @@ namespace PerformanceFixes
         }
 
         // One line once the ship is reached: what the start-up part (the patcher) did.
-        System.Collections.IEnumerator ReportTypeLookups()
+        IEnumerator ReportTypeLookups()
         {
-            while (StartOfRound.Instance == null || StartOfRound.Instance.localPlayerController == null) yield return new UnityEngine.WaitForSecondsRealtime(2f);
+            while (StartOfRound.Instance == null || StartOfRound.Instance.localPlayerController == null) yield return new WaitForSecondsRealtime(ShipCheckSeconds);
             try
             {
-                var t = System.Type.GetType("PerformanceFixes.Patcher.Entry, PerformanceFixes.Patcher", false);
+                var t = Type.GetType(PatcherEntryType, false);
                 if (t == null) yield break;
                 int calls = (int)t.GetField("Calls").GetValue(null); double sec = (double)t.GetField("Seconds").GetValue(null); int walks = (int)t.GetField("Walks").GetValue(null);
                 if (calls > 0) Logger.LogInfo($"Fast type lookups: {calls} searches answered in {sec:0.00} s so far ({(walks > 0 ? "the full type list was needed" : "the full type list was never needed")}).");
             }
-            catch { }
+            catch { }   // only a log line is lost: an older patcher without these counters
         }
     }
 
+    /// <summary>How many points Universal Radar's terrain rebuild is allowed. Full is Universal Radar's own behaviour.</summary>
     public enum RadarDetail { Full, High, Medium, Low }
 
     /// <summary>For other mods.</summary>
@@ -88,9 +96,9 @@ namespace PerformanceFixes
         /// drawing it somewhere this mod can't see. Does nothing for materials this mod doesn't know. Since 0.3.3 the
         /// decoded picture is not readable (as with More Suits alone) unless the "Keep suit pictures readable" setting is
         /// on: read its pixels through the graphics card (Graphics.Blit and ReadPixels), not GetPixels.</summary>
-        public static void EnsureSuitLoaded(UnityEngine.Material suitMaterial) => LazySuits.EnsureLoaded(suitMaterial);
+        public static void EnsureSuitLoaded(Material suitMaterial) => LazySuits.EnsureLoaded(suitMaterial);
         /// <summary>True if this texture is a smaller copy made by the Max1024 texture cap (it has the original's name).
         /// The copy belongs to the materials that use it and is freed with them. (0.3.3)</summary>
-        public static bool IsTextureCapCopy(UnityEngine.Texture texture) => TextureCap.IsCopy(texture);
+        public static bool IsTextureCapCopy(Texture texture) => TextureCap.IsCopy(texture);
     }
 }

@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>PerformanceFixes</AssemblyName>
     <RootNamespace>PerformanceFixes</RootNamespace>
-    <Version>0.3.3</Version>
+    <Version>0.3.4</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <DebugType>none</DebugType>

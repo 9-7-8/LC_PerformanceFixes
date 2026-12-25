@@ -5,7 +5,7 @@ after measuring a 379-mod pack with a probe plugin (commit by stage, Unity's own
 It deliberately repeats nothing that LethalSponge, LethalPerformance, BaconMemory, CullFactory, Lazy Cosmetics, LazyMoons or
 the Faster Load AssetBundles patcher already do.
 
-Status: 0.3.3, GitHub pre-releases. Not on Thunderstore.
+Status: 0.3.4, GitHub pre-releases. Not on Thunderstore.
 
 ## What it does
 
@@ -212,6 +212,8 @@ looks.
 
 0.3.3 (suit pictures without a second copy, the Max1024 pass on the texture counter with copies owned by their
 materials, remembered type-lookup misses): built only, nothing run in the game.
+
+0.3.4 (code clean-up, no change in behaviour): built only, nothing run in the game.
 
 Not tested: a real second player on the full pack; High and Low terrain detail; terrain moons other than Vow; the banner behind the terminal and Ship Arcade.
 

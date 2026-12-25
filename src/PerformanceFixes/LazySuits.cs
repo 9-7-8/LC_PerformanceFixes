@@ -20,10 +20,20 @@ namespace PerformanceFixes
     /// the "Keep suit pictures readable" setting is on or this Unity turns out not to refill such a texture in place.</summary>
     internal static class LazySuits
     {
-        const string MoreSuitsGuid = "x753.More_Suits";
-        const float UnloadAfter = 45f;
+        internal const string MoreSuitsGuid = "x753.More_Suits";
+        const float UnloadAfter = 45f;         // seconds in orbit with nobody needing a picture before it is let go
+        const float WatchSeconds = 0.25f;      // how often the rack and the players are looked at
+        const float RackRefreshSeconds = 1f;   // how often the list of suits on the rack is rebuilt
+        const int LogEveryLoads = 25;
 
         const int PlaceholderSize = 4;
+        static readonly Color32 PlaceholderGrey = new Color32(40, 40, 40, 255);
+
+        // A file is recognised by its length and an FNV-1a hash of its first and last bytes.
+        const uint FnvOffset = 2166136261;
+        const uint FnvPrime = 16777619;
+        const int HashHead = 8192;
+        const int HashTail = 4096;
 
         class Entry
         {
@@ -37,12 +47,10 @@ namespace PerformanceFixes
         static bool bypass;          // our own LoadImage calls
         static byte[] placeholder;
         static Dictionary<(long, uint), Queue<string>> files;
-        static Harmony harmony;
-        static MethodInfo loadImage, apply, startPatch;
         static int loads; static double loadMs;
         static readonly List<int> slots = new List<int>();   // reused by TexturesOf
         // Whether a non-readable picture can be put back to the placeholder in place: not known until the first one is
-        // tried, in orbit. If it can't, pictures loaded from then on stay readable, as before 0.3.3.
+        // tried, in orbit. If it can't, pictures loaded from then on stay readable.
         static bool refillTried, refillFailed;
 
         static bool KeepReadable => refillFailed || Plugin.ReadableSuits.Value;
@@ -55,11 +63,10 @@ namespace PerformanceFixes
             try
             {
                 var inner = AccessTools.Inner(info.Instance.GetType(), "StartOfRoundPatch");
-                startPatch = inner?.GetMethod("StartPatch", AccessTools.all);
-                loadImage = typeof(ImageConversion).GetMethod("LoadImage", new[] { typeof(Texture2D), typeof(byte[]) });
-                apply = typeof(Texture2D).GetMethod("Apply", new[] { typeof(bool), typeof(bool) });
+                MethodInfo startPatch = inner?.GetMethod("StartPatch", AccessTools.all);
+                MethodInfo loadImage = typeof(ImageConversion).GetMethod("LoadImage", new[] { typeof(Texture2D), typeof(byte[]) });
+                MethodInfo apply = typeof(Texture2D).GetMethod("Apply", new[] { typeof(bool), typeof(bool) });
                 if (startPatch == null || loadImage == null || apply == null) { Plugin.Log.LogWarning("Lazy suits: More Suits' loading code was not found; suits load as usual."); return; }
-                harmony = h;
                 var me = typeof(LazySuits);
                 h.Patch(startPatch, prefix: new HarmonyMethod(me, nameof(StartPrefix)), finalizer: new HarmonyMethod(me, nameof(StartFinalizer)));
                 h.Patch(loadImage, prefix: new HarmonyMethod(me, nameof(LoadImagePrefix)));
@@ -70,6 +77,8 @@ namespace PerformanceFixes
             catch (Exception e) { Plugin.Log.LogWarning("Lazy suits: could not be set up, suits load as usual. " + e.Message); }
         }
 
+        // More Suits' StartPatch: counted in and out, so the two patches below act only on More Suits' own calls.
+        // A finalizer, so the count comes back down when More Suits throws.
         static void StartPrefix() { if (Plugin.LazySuitsSetting.Value) depth++; }
 
         static Exception StartFinalizer(Exception __exception)
@@ -78,7 +87,8 @@ namespace PerformanceFixes
             return __exception;
         }
 
-        // Inside More Suits' loop: don't decode, remember the file by its size and a hash of its first bytes.
+        // ImageConversion.LoadImage: the decode is where the memory goes. Inside More Suits' loop: don't decode, remember
+        // the file by its size and a hash of its first and last bytes.
         static bool LoadImagePrefix(Texture2D tex, byte[] data, ref bool __result)
         {
             if (depth == 0 || bypass || tex == null || data == null) return true;
@@ -97,14 +107,14 @@ namespace PerformanceFixes
         {
             var t = new Texture2D(PlaceholderSize, PlaceholderSize, TextureFormat.RGBA32, false);
             var px = new Color32[PlaceholderSize * PlaceholderSize];
-            for (int i = 0; i < px.Length; i++) px[i] = new Color32(40, 40, 40, 255);
+            for (int i = 0; i < px.Length; i++) px[i] = PlaceholderGrey;
             t.SetPixels32(px); t.Apply();
             var png = t.EncodeToPNG();
             UnityEngine.Object.Destroy(t);
             return png;
         }
 
-        // More Suits calls Apply(true, true) on the placeholder; it stays readable so the first picture can be decoded into it.
+        // Texture2D.Apply: More Suits calls Apply(true, true) on the placeholder; it stays readable so the first picture can be decoded into it.
         static void ApplyPrefix(Texture2D __instance, ref bool makeNoLongerReadable)
         {
             if (depth > 0 && makeNoLongerReadable && byTexture.ContainsKey(__instance.GetInstanceID())) makeNoLongerReadable = false;
@@ -112,9 +122,9 @@ namespace PerformanceFixes
 
         static uint Hash(byte[] d, int n)
         {
-            uint h = 2166136261; int head = Math.Min(n, 8192);
-            for (int i = 0; i < head; i++) h = (h ^ d[i]) * 16777619;
-            for (int i = Math.Max(head, n - 4096); i < n; i++) h = (h ^ d[i]) * 16777619;
+            uint h = FnvOffset; int head = Math.Min(n, HashHead);
+            for (int i = 0; i < head; i++) h = (h ^ d[i]) * FnvPrime;
+            for (int i = Math.Max(head, n - HashTail); i < n; i++) h = (h ^ d[i]) * FnvPrime;
             return h;
         }
 
@@ -124,7 +134,7 @@ namespace PerformanceFixes
             files = new Dictionary<(long, uint), Queue<string>>();
             var wanted = new HashSet<long>();
             foreach (var e in byTexture.Values) wanted.Add(e.length);
-            var buf = new byte[8192 + 4096];
+            var buf = new byte[HashHead + HashTail];
             foreach (var dir in Directory.GetDirectories(Paths.PluginPath, "moresuits", SearchOption.AllDirectories))
                 foreach (var f in Directory.GetFiles(dir, "*.png", SearchOption.AllDirectories))
                 {
@@ -133,10 +143,10 @@ namespace PerformanceFixes
                     uint h;
                     using (var s = File.OpenRead(f))
                     {
-                        int head = (int)Math.Min(len, 8192); int got = s.Read(buf, 0, head);
-                        long tailStart = Math.Max(head, len - 4096); int tail = (int)(len - tailStart);
+                        int head = (int)Math.Min(len, HashHead); int got = s.Read(buf, 0, head);
+                        long tailStart = Math.Max(head, len - HashTail); int tail = (int)(len - tailStart);
                         if (tail > 0) { s.Seek(tailStart, SeekOrigin.Begin); got += s.Read(buf, head, tail); }
-                        h = 2166136261; for (int i = 0; i < got; i++) h = (h ^ buf[i]) * 16777619;
+                        h = FnvOffset; for (int i = 0; i < got; i++) h = (h ^ buf[i]) * FnvPrime;
                     }
                     if (!files.TryGetValue((len, h), out var q)) files[(len, h)] = q = new Queue<string>();
                     q.Enqueue(f);
@@ -172,7 +182,7 @@ namespace PerformanceFixes
 
         static IEnumerator Watch()
         {
-            var wait = new WaitForSecondsRealtime(0.25f);
+            var wait = new WaitForSecondsRealtime(WatchSeconds);
             UnlockableSuit[] rack = new UnlockableSuit[0]; float rackAt = -10f;
             while (true)
             {
@@ -185,7 +195,7 @@ namespace PerformanceFixes
                     if (files == null) IndexFiles();
                     float now = Time.realtimeSinceStartup;
                     var list = sor.unlockablesList.unlockables;
-                    if (now - rackAt > 1f) { rack = UnityEngine.Object.FindObjectsOfType<UnlockableSuit>(); rackAt = now; }
+                    if (now - rackAt > RackRefreshSeconds) { rack = UnityEngine.Object.FindObjectsOfType<UnlockableSuit>(); rackAt = now; }
                     foreach (var s in rack)
                     {
                         if (s == null || s.suitRenderer == null || !s.suitRenderer.enabled || !s.gameObject.activeInHierarchy) continue;
@@ -209,7 +219,7 @@ namespace PerformanceFixes
 
         static void Load(Entry e)
         {
-            if (e.tex == null) { return; }
+            if (e.tex == null) return;
             var sw = Stopwatch.StartNew();
             bypass = true;
             try
@@ -220,7 +230,7 @@ namespace PerformanceFixes
             catch (Exception x) { Plugin.Log.LogWarning("Lazy suits: could not load " + Path.GetFileName(e.path) + ": " + x.Message); }
             finally { bypass = false; }
             loads++; loadMs += sw.Elapsed.TotalMilliseconds;
-            if (loads % 25 == 0) Plugin.Log.LogInfo($"Lazy suits: {loads} pictures loaded so far, {loadMs / loads:F0} ms each on average; {CountLoaded()} in memory of {byTexture.Count}.");
+            if (loads % LogEveryLoads == 0) Plugin.Log.LogInfo($"Lazy suits: {loads} pictures loaded so far, {loadMs / loads:F0} ms each on average; {CountLoaded()} in memory of {byTexture.Count}.");
         }
 
         static void Unload(Entry e)

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.4
+- Code clean-up; no change in behaviour.
+
 ## 0.3.3
 - Lazy suit pictures use less memory: a loaded suit picture no longer keeps a second copy in main memory (about 5 MB per loaded suit, so roughly 65 to 110 MB with 12 to 20 suits loaded). New setting `Keep suit pictures readable` (off by default) brings the old behaviour back if another mod needs it.
 - Texture cap `Max1024`: the smaller copies made for a moon or interior are now given back once that moon is unloaded and the game next cleans up, where they were kept for the whole session; and the mod no longer goes through every loaded texture every 4 seconds, only when textures were added or removed (and once a minute).
