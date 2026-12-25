@@ -14,15 +14,27 @@ namespace PerformanceFixes
     /// texture from the original's own lower mip levels (copied on the graphics card, so unreadable and compressed textures
     /// work), points every material and terrain layer at the copy, and lets the original go at the next unused-assets
     /// clean-up. A texture something else still holds simply stays as it was. (Unity's per-texture switch,
-    /// ignoreMipmapLimit, can't be used: it refuses textures that aren't readable, which is nearly all of them.)</summary>
+    /// ignoreMipmapLimit, can't be used: it refuses textures that aren't readable, which is nearly all of them.)
+    /// The copies belong to whatever uses them: this class remembers them by instance id only, so a copy whose materials
+    /// are gone (a moon that was unloaded) is freed by the same clean-up, and what it remembers about textures that no
+    /// longer exist is dropped at the next pass.</summary>
     static class TextureCap
     {
         const int Keep = 1024;
+        const float CheckEvery = 4f;      // seconds between looks at Unity's texture counter
+        const float PassAtLeastEvery = 60f;   // a pass this often even if the counter didn't move
         static bool touched;
         static readonly HashSet<int> seen = new HashSet<int>();              // textures looked at (originals and our copies)
-        static readonly Dictionary<int, Texture2D> small = new Dictionary<int, Texture2D>();   // original id -> its copy
+        static readonly Dictionary<int, int> small = new Dictionary<int, int>();   // original id -> its copy's id
+        static readonly HashSet<int> copies = new HashSet<int>();            // our copies' ids
         static readonly HashSet<int> doneMaterials = new HashSet<int>();
-        static int[] ids = new int[64];
+        // Only filled during a pass, so that nothing here keeps a texture alive between passes.
+        static readonly HashSet<int> alive = new HashSet<int>();
+        static readonly Dictionary<int, Texture2D> copyById = new Dictionary<int, Texture2D>();
+        static readonly HashSet<int> used = new HashSet<int>();
+        static readonly List<int> gone = new List<int>();
+        static readonly List<(int original, Texture2D copy, long saves)> fresh = new List<(int, Texture2D, long)>();
+        static readonly Predicate<int> notAlive = id => !alive.Contains(id);
         static long savedBytes; static int replaced, skipped, vanilla;
         static bool cleanupWanted;
 
@@ -33,6 +45,9 @@ namespace PerformanceFixes
             Apply("start");
             host.StartCoroutine(Watch());
         }
+
+        /// <summary>True if this texture is one of the Max1024 cap's smaller copies.</summary>
+        internal static bool IsCopy(Texture t) => t != null && copies.Contains(t.GetInstanceID());
 
         static bool Selective => Plugin.TextureCapSetting.Value == TextureCapLevel.Max1024;
 
@@ -57,8 +72,9 @@ namespace PerformanceFixes
         }
 
         /// <summary>Makes the smaller copy of one texture, or null when it can't be done safely.</summary>
-        static Texture2D MakeSmall(Texture2D t)
+        static Texture2D MakeSmall(Texture2D t, out long saves)
         {
+            saves = 0;
             int skip = 0; while ((Mathf.Max(t.width, t.height) >> skip) > Keep) skip++;
             if (skip == 0 || t.mipmapCount <= skip) return null;
             // crunch-compressed textures can't be copied on the graphics card (Unity logs an error and the copy is garbage)
@@ -70,77 +86,142 @@ namespace PerformanceFixes
             var c = new Texture2D(w, h, t.graphicsFormat, t.mipmapCount - skip, TextureCreationFlags.MipChain)
             {
                 name = t.name, filterMode = t.filterMode, anisoLevel = t.anisoLevel, mipMapBias = t.mipMapBias,
-                wrapModeU = t.wrapModeU, wrapModeV = t.wrapModeV, wrapModeW = t.wrapModeW, hideFlags = HideFlags.HideAndDontSave,
+                wrapModeU = t.wrapModeU, wrapModeV = t.wrapModeV, wrapModeW = t.wrapModeW,
             };
             c.Apply(false, true);                                     // no copy in main memory
             for (int m = 0; m < c.mipmapCount; m++) Graphics.CopyTexture(t, 0, m + skip, c, 0, m);
-            savedBytes += (long)(((double)t.width * t.height - (double)w * h) * BitsPerPixel(t.graphicsFormat) / 8 * 4 / 3);
+            saves = (long)(((double)t.width * t.height - (double)w * h) * BitsPerPixel(t.graphicsFormat) / 8 * 4 / 3);
             return c;
         }
 
         static void Shrink(string why)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            int made = 0;
-            foreach (var t in Resources.FindObjectsOfTypeAll<Texture2D>())
+            var textures = Resources.FindObjectsOfTypeAll<Texture2D>();
+            try
             {
-                if (t == null || !seen.Add(t.GetInstanceID())) continue;
-                if (t.width <= Keep && t.height <= Keep) continue;
-                if (Plugin.LeaveVanilla.Value && VanillaTextures.Is(t)) { vanilla++; continue; }      // the game's own: left alone
-                if (t.mipmapCount <= 1 || t.GetInstanceID() < 0) { skipped++; continue; }   // no smaller levels to use; or made at run time (its maker may write to it)
-                Texture2D c = null;
-                try { c = MakeSmall(t); } catch (Exception e) { Plugin.Log.LogDebug($"Texture cap: {t.name}: {e.Message}"); }
-                if (c == null) { skipped++; continue; }
-                seen.Add(c.GetInstanceID());
-                small[t.GetInstanceID()] = c; made++; replaced++;
+                int released = Forget(textures);
+                foreach (var t in textures)
+                {
+                    if (t == null || !seen.Add(t.GetInstanceID())) continue;
+                    if (t.width <= Keep && t.height <= Keep) continue;
+                    if (Plugin.LeaveVanilla.Value && VanillaTextures.Is(t)) { vanilla++; continue; }      // the game's own: left alone
+                    if (t.mipmapCount <= 1 || t.GetInstanceID() < 0) { skipped++; continue; }   // no smaller levels to use; or made at run time (its maker may write to it)
+                    Texture2D c = null; long saves = 0;
+                    try { c = MakeSmall(t, out saves); } catch (Exception e) { Plugin.Log.LogDebug($"Texture cap: {t.name}: {e.Message}"); }
+                    if (c == null) { skipped++; continue; }
+                    int id = c.GetInstanceID();
+                    seen.Add(id); copies.Add(id); copyById[id] = c;
+                    small[t.GetInstanceID()] = id;
+                    fresh.Add((t.GetInstanceID(), c, saves));
+                }
+                if (small.Count == 0) return;
+                int swaps = Repoint(fresh.Count > 0);
+                // A copy nothing took (its texture is only held by a script or a menu picture) would be thrown away by
+                // the clean-up anyway: destroy it now and leave that texture alone from here on.
+                int made = 0;
+                foreach (var (original, copy, saves) in fresh)
+                {
+                    int id = copy.GetInstanceID();
+                    if (used.Contains(id)) { made++; savedBytes += saves; continue; }
+                    small.Remove(original); copies.Remove(id);
+                    UnityEngine.Object.Destroy(copy);
+                    skipped++;
+                }
+                replaced += made;
+                if (made > 0) cleanupWanted = true;
+                if (made > 0 || released > 0)
+                    Plugin.Log.LogInfo($"Texture cap Max1024: {made:N0} textures over {Keep} px replaced by smaller copies in {sw.Elapsed.TotalSeconds:0.00} s ({why}); " +
+                        $"{replaced:N0} so far, about {savedBytes / 1048576:N0} MB to give back, {skipped:N0} left alone, {vanilla:N0} of the game's own not touched; {swaps:N0} material slots changed" +
+                        (released > 0 ? $"; {released:N0} earlier copies were freed with the things that used them." : "."));
             }
-            if (small.Count == 0) return;
-            // point materials and terrain layers at the copies (new materials too, when nothing new was made)
+            finally { alive.Clear(); copyById.Clear(); used.Clear(); gone.Clear(); fresh.Clear(); }
+        }
+
+        /// <summary>Drops what is remembered about textures that no longer exist, and finds the copies that do
+        /// (<see cref="copyById"/>). Returns how many copies had been freed since the last pass.</summary>
+        static int Forget(Texture2D[] textures)
+        {
+            foreach (var t in textures)
+            {
+                if (t == null) continue;
+                int id = t.GetInstanceID();
+                alive.Add(id);
+                if (copies.Contains(id)) copyById[id] = t;
+            }
+            seen.RemoveWhere(notAlive);
+            int released = copies.RemoveWhere(notAlive);
+            foreach (var pair in small)
+                if (!alive.Contains(pair.Key) || !alive.Contains(pair.Value)) gone.Add(pair.Key);
+            foreach (int original in gone)
+            {
+                small.Remove(original);
+                seen.Remove(original);   // still loaded but its copy was freed: this pass looks at it again
+            }
+            return released;
+        }
+
+        /// <summary>Points materials and terrain layers at the copies: all of them when there are new copies, otherwise
+        /// only materials not seen before. Notes in <see cref="used"/> which copies were taken.</summary>
+        static int Repoint(bool all)
+        {
             int swaps = 0;
+            alive.Clear();   // now for materials
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
             {
-                if (m == null || (made == 0 && !doneMaterials.Add(m.GetInstanceID()))) continue;
-                doneMaterials.Add(m.GetInstanceID());
+                if (m == null) continue;
+                alive.Add(m.GetInstanceID());
+                if (!doneMaterials.Add(m.GetInstanceID()) && !all) continue;
                 // Unity's own internal materials (shader names under "Hidden/") log an error when some of their listed textures are asked for
                 if (m.shader == null || m.shader.name.StartsWith("Hidden/", StringComparison.Ordinal)) continue;
-                int n; try { n = m.shader != null ? m.shader.GetPropertyCount() : 0; } catch { continue; }
+                int n; try { n = m.shader.GetPropertyCount(); } catch { continue; }
                 for (int i = 0; i < n; i++)
                 {
                     if (m.shader.GetPropertyType(i) != UnityEngine.Rendering.ShaderPropertyType.Texture) continue;
                     int id = m.shader.GetPropertyNameId(i);
                     if (!m.HasTexture(id)) continue;      // a few built-in materials list a property they don't have; asking logs an error
-                    var cur = m.GetTexture(id);
-                    if (cur != null && small.TryGetValue(cur.GetInstanceID(), out var c) && c != null) { m.SetTexture(id, c); swaps++; }
+                    var c = CopyOf(m.GetTexture(id));
+                    if (c != null) { m.SetTexture(id, c); swaps++; }
                 }
             }
+            doneMaterials.RemoveWhere(notAlive);
             foreach (var l in Resources.FindObjectsOfTypeAll<TerrainLayer>())
             {
                 if (l == null) continue;
-                if (l.diffuseTexture != null && small.TryGetValue(l.diffuseTexture.GetInstanceID(), out var a) && a != null) { l.diffuseTexture = a; swaps++; }
-                if (l.normalMapTexture != null && small.TryGetValue(l.normalMapTexture.GetInstanceID(), out var b) && b != null) { l.normalMapTexture = b; swaps++; }
-                if (l.maskMapTexture != null && small.TryGetValue(l.maskMapTexture.GetInstanceID(), out var d) && d != null) { l.maskMapTexture = d; swaps++; }
+                var a = CopyOf(l.diffuseTexture); if (a != null) { l.diffuseTexture = a; swaps++; }
+                var b = CopyOf(l.normalMapTexture); if (b != null) { l.normalMapTexture = b; swaps++; }
+                var d = CopyOf(l.maskMapTexture); if (d != null) { l.maskMapTexture = d; swaps++; }
             }
-            if (made > 0)
-            {
-                cleanupWanted = true;
-                Plugin.Log.LogInfo($"Texture cap Max1024: {made:N0} textures over {Keep} px replaced by smaller copies in {sw.Elapsed.TotalSeconds:0.00} s ({why}); " +
-                    $"{replaced:N0} so far, about {savedBytes / 1048576:N0} MB to give back, {skipped:N0} left alone, {vanilla:N0} of the game's own not touched; {swaps:N0} material slots changed.");
-            }
+            return swaps;
         }
 
-        // Textures keep arriving (bundles finishing in the background, moons, monsters): look again every few seconds,
-        // and let the replaced originals go once nothing holds them.
+        /// <summary>The copy that stands in for this texture, or null. Marks the copy as used.</summary>
+        static Texture2D CopyOf(Texture t)
+        {
+            if (t == null || !small.TryGetValue(t.GetInstanceID(), out int id) || !copyById.TryGetValue(id, out var c) || c == null) return null;
+            used.Add(id);
+            return c;
+        }
+
+        // Textures keep arriving (bundles finishing in the background, moons, monsters). Walking every texture is the
+        // costly part, so it is done when Unity's own count of textures has moved since the last look, and once a minute
+        // regardless; a scene load starts a pass itself. Replaced originals go once nothing holds them.
         static IEnumerator Watch()
         {
-            var wait = new WaitForSecondsRealtime(4f);
+            var wait = new WaitForSecondsRealtime(CheckEvery);
+            ulong count = 0; float passAt = 0f;
             while (true)
             {
                 yield return wait;
                 if (!Selective) continue;
-                Apply("new textures");
+                float now = Time.realtimeSinceStartup;
+                if (TextureCount() != count || now - passAt >= PassAtLeastEvery) { Apply("new textures"); passAt = now; }
                 if (cleanupWanted) { cleanupWanted = false; yield return Resources.UnloadUnusedAssets(); }
+                count = TextureCount();
             }
         }
+
+        static ulong TextureCount() => Texture.nonStreamingTextureCount + Texture.streamingTextureCount;
     }
 
     public enum TextureCapLevel { Off, Max1024, Half, Quarter }

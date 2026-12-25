@@ -16,12 +16,13 @@ namespace PerformanceFixes
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "nine78.performancefixes";
-        public const string Version = "0.3.2";
+        public const string Version = "0.3.3";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> RadarEnabled;
         internal static ConfigEntry<RadarDetail> RadarTerrainDetail;
         internal static ConfigEntry<TextureCapLevel> TextureCapSetting;
         internal static ConfigEntry<bool> LazySuitsSetting;
+        internal static ConfigEntry<bool> ReadableSuits;
         internal static ConfigEntry<bool> BannerSetting;
         internal static ConfigEntry<bool> LeaveVanilla;
 
@@ -44,6 +45,9 @@ namespace PerformanceFixes
             LazySuitsSetting = Config.Bind("Suits", "Lazy suit pictures", true,
                 "More Suits loads every suit's picture when the lobby starts and keeps them all (about 740 MB for 136 suits). Off: as More Suits does it. " +
                 "On: a suit's picture loads when the suit is on the rack page you can see or somebody wears it. Takes effect at the next lobby.");
+            ReadableSuits = Config.Bind("Suits", "Keep suit pictures readable", false,
+                "With Lazy suit pictures. Off: a loaded suit picture keeps no second copy in main memory, as with More Suits alone (about 5 MB less per loaded suit, 65 to 110 MB with 12 to 20 loaded). " +
+                "On: loaded pictures stay readable, as before 0.3.3; only needed for a mod that reads a suit picture's pixels. Can be changed while playing; counts for pictures loaded afterwards.");
             BannerSetting = Config.Bind("Loading banner", "Banner at the top", true,
                 "The landing 'loading' banner (with the players-loaded list other mods add) sits in a strip at the top, doesn't darken the screen, " +
                 "and hides while the Esc menu, the terminal or the Ship Arcade screen is open. Off: the game's own banner. Can be changed while playing.");
@@ -55,7 +59,7 @@ namespace PerformanceFixes
                 RadarTerrain.Patch(harmony);
             if (LazySuitsSetting.Value) LazySuits.Patch(harmony, this);
             LethalConfigSupport.TryRegister(Config, "Memory and freeze fixes the other performance mods don't cover. Each fix has its own switch.", Logger,
-                "Universal Radar/Enabled", "Universal Radar/Terrain detail", "Textures/Texture cap", "Loading banner/Banner at the top");
+                "Universal Radar/Enabled", "Universal Radar/Terrain detail", "Textures/Texture cap", "Loading banner/Banner at the top", "Suits/Keep suit pictures readable");
         }
 
         // One line once the ship is reached: what the start-up part (the patcher) did.
@@ -80,8 +84,13 @@ namespace PerformanceFixes
     {
         /// <summary>True while lazy suit pictures are in use (the setting is on and More Suits is installed).</summary>
         public static bool LazySuitsActive => LazySuits.Active;
-        /// <summary>Decodes, now, any held-back suit picture on this material. Call it before reading a suit texture's pixels
-        /// or copying it. Does nothing for materials this mod doesn't know.</summary>
+        /// <summary>Decodes, now, any held-back suit picture on this material. Call it before copying a suit texture or
+        /// drawing it somewhere this mod can't see. Does nothing for materials this mod doesn't know. Since 0.3.3 the
+        /// decoded picture is not readable (as with More Suits alone) unless the "Keep suit pictures readable" setting is
+        /// on: read its pixels through the graphics card (Graphics.Blit and ReadPixels), not GetPixels.</summary>
         public static void EnsureSuitLoaded(UnityEngine.Material suitMaterial) => LazySuits.EnsureLoaded(suitMaterial);
+        /// <summary>True if this texture is a smaller copy made by the Max1024 texture cap (it has the original's name).
+        /// The copy belongs to the materials that use it and is freed with them. (0.3.3)</summary>
+        public static bool IsTextureCapCopy(UnityEngine.Texture texture) => TextureCap.IsCopy(texture);
     }
 }

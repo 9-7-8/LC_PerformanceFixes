@@ -5,7 +5,7 @@ after measuring a 379-mod pack with a probe plugin (commit by stage, Unity's own
 It deliberately repeats nothing that LethalSponge, LethalPerformance, BaconMemory, CullFactory, Lazy Cosmetics, LazyMoons or
 the Faster Load AssetBundles patcher already do.
 
-Status: 0.2.0, GitHub pre-release. Not on Thunderstore.
+Status: 0.3.3, GitHub pre-releases. Not on Thunderstore.
 
 ## What it does
 
@@ -41,7 +41,7 @@ while TooManySuits shows 13 suits at a time.
 
 While More Suits' `StartPatch` runs, this mod's prefix on `ImageConversion.LoadImage(Texture2D, byte[])` loads a 4 x 4 grey
 placeholder instead and remembers the PNG's size and a hash of its first 8 KB and last 4 KB; a prefix on
-`Texture2D.Apply(bool, bool)` keeps those textures readable so they can be filled later. Afterwards every PNG under a
+`Texture2D.Apply(bool, bool)` keeps the placeholders readable so the first picture can be decoded into them. Afterwards every PNG under a
 `moresuits` folder is matched to its texture by size and hash, so nothing depends on More Suits' internals or on suit names.
 
 A coroutine (four times a second, every frame while it has work) marks as needed the textures on the materials of every
@@ -54,7 +54,18 @@ back. On a copy of a real save: rack pages 2 to 4 showed full pictures within 3 
 picture; longest frame 137, 708 and 156 ms), a suit put on had its picture, and with four pages seen commit went from 11,159
 back to 10,419 MB 50 s later (36 pictures in memory down to 15).
 
-`PerformanceFixes.Api.EnsureSuitLoaded(Material)` decodes a held-back picture at once for mods that read suit pixels.
+Since 0.3.3 a decoded picture is made non-readable (`LoadImage`, then `Apply(true, true)`: More Suits' own two calls), so
+it has no second copy in main memory: about 5.4 MB per loaded suit (computed: 740 MB over 136 suits), 65 to 110 MB with 12
+to 20 loaded. Not measured yet. Nothing in More Suits or Suit Tailor reads a More Suits picture's pixels (Suit Tailor reads
+the vanilla suit's material through the graphics card). Putting such a picture back to the placeholder means calling
+`LoadImage` on a non-readable texture, which Unity's documentation doesn't cover, so the first time it is done the result
+is checked (it returned true and the texture is 4 px wide) and logged. If it didn't work, that picture and the others
+already loaded without a copy stay loaded until the lobby ends (they look right; they just aren't given back), and
+pictures loaded from then on stay readable as in 0.3.2. `Keep suit pictures readable` (default false) keeps the 0.3.2
+behaviour from the start, for a mod that reads suit pixels with `GetPixels`.
+
+`PerformanceFixes.Api.EnsureSuitLoaded(Material)` decodes a held-back picture at once for mods that copy a suit texture
+or draw it somewhere this mod can't see.
 
 ### Texture cap
 Sets Unity's `QualitySettings.globalTextureMipmapLimit` (1 for Half, 2 for Quarter) when the plugin starts, after every scene
@@ -80,9 +91,23 @@ Unity refuses to toggle it on non-readable textures, which is nearly every textu
 asset texture (mipmapped, not crunch-compressed, not created at run time) the mod makes a new non-readable `Texture2D` in
 the same `graphicsFormat` at the size of the first mip level that fits in 1024, copies the remaining mip levels on the
 graphics card with `Graphics.CopyTexture`, and points every texture property of every `Material` and every
-`TerrainLayer` that used the original at the copy. Materials with a shader under `Hidden/` (Unity's internal ones) are skipped. It runs when the plugin starts, after each scene load and every 4 s
-while new textures appear, then calls `Resources.UnloadUnusedAssets()` so the originals are released. Textures referenced
-from somewhere other than a material or terrain layer (UI images, scripts holding a `Texture2D` field) keep the original.
+`TerrainLayer` that used the original at the copy. Materials with a shader under `Hidden/` (Unity's internal ones) are skipped. Then it calls
+`Resources.UnloadUnusedAssets()` so the originals are released. Textures referenced
+from somewhere other than a material or terrain layer (UI images, scripts holding a `Texture2D` field) keep the original;
+a copy no material or terrain layer took is destroyed at once.
+
+When it runs (0.3.3): when the plugin starts, after each scene load, and from a coroutine that every 4 s compares Unity's
+own texture counter (`Texture.nonStreamingTextureCount + streamingTextureCount`) with its value at the last look; a pass
+(`Resources.FindObjectsOfTypeAll<Texture2D>()`, and the materials and terrain layers once any copy exists) is made only
+when the counter moved, or 60 s after the last one. Before 0.3.3 the pass ran every 4 s for the whole session.
+
+Who owns the copies (0.3.3): the materials that use them. The mod remembers originals, copies and materials by instance id
+only and the copies carry no hide flags, so a copy whose materials are gone (an unloaded moon or interior) is freed by the
+next `Resources.UnloadUnusedAssets()` like any other unused asset; before, every copy was held for the whole session. At
+the start of each pass, ids of textures and materials that no longer exist are dropped, so a texture that was unloaded
+and comes back is looked at again; a texture that is still loaded but whose copy was freed is looked at again too.
+`PerformanceFixes.Api.IsTextureCapCopy(Texture)` says whether a texture is one of these copies (a copy has its
+original's name).
 
 `Leave vanilla textures alone` (default true) skips the game's own textures. Unity can't say where a loaded texture came
 from, so `VanillaTextures.cs` holds the name and size of the 156 textures over 1024 px in Lethal Company v81's data files
@@ -112,7 +137,7 @@ full passes. Mods call it for soft dependencies while they load.
 The prefix answers in the same order with less work: `Type.GetType(name)`; then `Assembly.GetType(name)` on each loaded
 assembly in load order (a name-table lookup that loads no other type); and only for a name without a dot, the short-name
 match Harmony falls back to, from a list of every type that is built once and extended as assemblies load. Hits are
-remembered; misses are not, because the type can arrive with a later assembly. A miss returns null as Harmony does, without
+remembered; misses are remembered until the next assembly loads (0.3.3), because the type can arrive with it. A miss returns null as Harmony does, without
 Harmony's warning line. The main plugin logs the number of searches and the time they took once the ship is reached.
 
 Measured on the 379-mod pack, one launch each, same build with the setting off and on: all plugins loaded in 79.8 s
@@ -127,6 +152,7 @@ the first `GetTypes()` over every assembly, and it only moved from one plugin's 
 | Universal Radar / Terrain detail | Medium | Full, High, Medium, Low |
 | Universal Radar / Enabled | true | true, false |
 | Suits / Lazy suit pictures | true | true, false (needs a restart) |
+| Suits / Keep suit pictures readable | false | true, false (counts for pictures loaded afterwards) |
 | Textures / Texture cap | Max1024 | Off, Max1024, Half, Quarter |
 | Textures / Leave vanilla textures alone | true | true, false (needs a restart; Max1024 only) |
 | Loading banner / Banner at the top | true | true, false |
@@ -143,7 +169,7 @@ All settings are registered with LethalConfig (soft dependency); the ones that n
 
 | `MoreSuits.MoreSuitsMod.StartOfRoundPatch.StartPatch` (More Suits) | prefix + finalizer | marks that More Suits is loading suits |
 | `UnityEngine.ImageConversion.LoadImage(Texture2D, byte[])` | prefix | inside that call only: placeholder instead of the decode |
-| `UnityEngine.Texture2D.Apply(bool, bool)` | prefix | inside that call only: keeps held-back textures readable |
+| `UnityEngine.Texture2D.Apply(bool, bool)` | prefix | inside that call only: keeps the placeholders readable |
 
 | `HarmonyLib.AccessTools.TypeByName(string)` (Harmony, from the patcher) | prefix | answers the search without walking every type |
 
@@ -183,6 +209,9 @@ from this mod.
 Radar, TerraMesh), cap at Max1024, a landing on Vow with the host changing suits while the client joins: both sides ended
 in the same state, no errors from this mod in either log on the last run. Not checked there: how the other player's suit
 looks.
+
+0.3.3 (suit pictures without a second copy, the Max1024 pass on the texture counter with copies owned by their
+materials, remembered type-lookup misses): built only, nothing run in the game.
 
 Not tested: a real second player on the full pack; High and Low terrain detail; terrain moons other than Vow; the banner behind the terminal and Ship Arcade.
 

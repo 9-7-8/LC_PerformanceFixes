@@ -36,7 +36,7 @@ namespace PerformanceFixes.Patcher
                 on = cfg.Bind("Start-up", "Fast type lookups", true,
                     "Speeds up Harmony's type-by-name search, which many mods use while loading. Off: Harmony's own search. Needs a restart.").Value;
                 if (!on) return;
-                AppDomain.CurrentDomain.AssemblyLoad += (_, e) => { lock (gate) pending.Enqueue(e.LoadedAssembly); };
+                AppDomain.CurrentDomain.AssemblyLoad += (_, e) => { lock (gate) { pending.Enqueue(e.LoadedAssembly); assemblyLoads++; } };
                 var target = typeof(AccessTools).GetMethod("TypeByName", new[] { typeof(string) });
                 new Harmony("nine78.performancefixes.patcher").Patch(target, prefix: new HarmonyMethod(typeof(Entry), nameof(TypeByNamePrefix)));
                 Log.LogInfo("Fast type lookups: on.");
@@ -63,6 +63,9 @@ namespace PerformanceFixes.Patcher
         /// <summary>For the main plugin's one log line: calls answered, seconds spent answering, full walks done.</summary>
         public static int Calls; public static double Seconds; public static int Walks;
         static readonly Dictionary<string, Type> found = new Dictionary<string, Type>(StringComparer.Ordinal);
+        // Names that weren't found, kept only until the next assembly loads: the type can arrive with it.
+        static readonly HashSet<string> missed = new HashSet<string>(StringComparer.Ordinal);
+        static int assemblyLoads, missedAt;
         static readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
 
         static bool TypeByNamePrefix(string name, ref Type __result)
@@ -83,6 +86,8 @@ namespace PerformanceFixes.Patcher
         static Type Find(string name)
         {
             if (found.TryGetValue(name, out var hit)) return hit;
+            if (missedAt != assemblyLoads) { missed.Clear(); missedAt = assemblyLoads; }
+            else if (missed.Contains(name)) return null;
             // Harmony tries Type.GetType first: assembly-qualified names and core types resolve there.
             var t = Type.GetType(name, false);
             // Then the first type whose full name matches, in assembly load order. Asking each assembly for the name is a
@@ -101,7 +106,7 @@ namespace PerformanceFixes.Patcher
                 while (pending.Count > 0) Add(pending.Dequeue());
                 byShort.TryGetValue(name, out t);
             }
-            if (t != null) found[name] = t;      // only hits are remembered: a missing type can arrive with a later assembly
+            if (t != null) found[name] = t; else missed.Add(name);
             return t;
         }
     }

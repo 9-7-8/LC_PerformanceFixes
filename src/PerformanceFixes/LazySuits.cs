@@ -15,13 +15,21 @@ namespace PerformanceFixes
     /// (measured 2026-12-24 on a 379-mod pack: 136 textures, about 740 MB, while the rack shows about a dozen at a time).
     /// While More Suits adds its suits, this skips the decode and remembers which file each texture belongs to. A texture is
     /// decoded (into the same Texture2D object, so every material that points at it sees it) when its suit is shown on the
-    /// rack or worn, and shrunk back to a 4x4 placeholder in orbit once nobody has needed it for a while.</summary>
+    /// rack or worn, and shrunk back to a 4x4 placeholder in orbit once nobody has needed it for a while.
+    /// A decoded picture keeps no second copy in main memory (it is made non-readable, as More Suits itself does), unless
+    /// the "Keep suit pictures readable" setting is on or this Unity turns out not to refill such a texture in place.</summary>
     internal static class LazySuits
     {
         const string MoreSuitsGuid = "x753.More_Suits";
         const float UnloadAfter = 45f;
 
-        class Entry { public Texture2D tex; public string path; public long length; public uint hash; public bool loaded; public float lastNeeded; }
+        const int PlaceholderSize = 4;
+
+        class Entry
+        {
+            public Texture2D tex; public string path; public long length; public uint hash; public bool loaded; public float lastNeeded;
+            public bool stuck;   // loaded and can't be shrunk back: it stays as it is
+        }
 
         static readonly Dictionary<int, Entry> byTexture = new Dictionary<int, Entry>();
         static readonly Queue<Entry> toLoad = new Queue<Entry>();
@@ -32,6 +40,12 @@ namespace PerformanceFixes
         static Harmony harmony;
         static MethodInfo loadImage, apply, startPatch;
         static int loads; static double loadMs;
+        static readonly List<int> slots = new List<int>();   // reused by TexturesOf
+        // Whether a non-readable picture can be put back to the placeholder in place: not known until the first one is
+        // tried, in orbit. If it can't, pictures loaded from then on stay readable, as before 0.3.3.
+        static bool refillTried, refillFailed;
+
+        static bool KeepReadable => refillFailed || Plugin.ReadableSuits.Value;
 
         internal static bool Active => byTexture.Count > 0;
 
@@ -71,7 +85,7 @@ namespace PerformanceFixes
             try
             {
                 byTexture[tex.GetInstanceID()] = new Entry { tex = tex, length = data.LongLength, hash = Hash(data, data.Length) };
-                if (placeholder == null) { var t = new Texture2D(4, 4, TextureFormat.RGBA32, false); var px = new Color32[16]; for (int i = 0; i < 16; i++) px[i] = new Color32(40, 40, 40, 255); t.SetPixels32(px); t.Apply(); placeholder = t.EncodeToPNG(); UnityEngine.Object.Destroy(t); }
+                if (placeholder == null) placeholder = MakePlaceholder();
                 bypass = true;
                 try { __result = ImageConversion.LoadImage(tex, placeholder); } finally { bypass = false; }
                 return false;
@@ -79,7 +93,18 @@ namespace PerformanceFixes
             catch (Exception e) { Plugin.Log.LogWarning("Lazy suits: " + e.Message); byTexture.Remove(tex.GetInstanceID()); return true; }
         }
 
-        // More Suits calls Apply(true, true), which would make the texture unreadable and so impossible to fill in later.
+        static byte[] MakePlaceholder()
+        {
+            var t = new Texture2D(PlaceholderSize, PlaceholderSize, TextureFormat.RGBA32, false);
+            var px = new Color32[PlaceholderSize * PlaceholderSize];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color32(40, 40, 40, 255);
+            t.SetPixels32(px); t.Apply();
+            var png = t.EncodeToPNG();
+            UnityEngine.Object.Destroy(t);
+            return png;
+        }
+
+        // More Suits calls Apply(true, true) on the placeholder; it stays readable so the first picture can be decoded into it.
         static void ApplyPrefix(Texture2D __instance, ref bool makeNoLongerReadable)
         {
             if (depth > 0 && makeNoLongerReadable && byTexture.ContainsKey(__instance.GetInstanceID())) makeNoLongerReadable = false;
@@ -125,10 +150,17 @@ namespace PerformanceFixes
             Plugin.Log.LogInfo($"Lazy suits: {byTexture.Count} suit pictures held back" + (missing > 0 ? $", {missing} with no file found (those stay blank: please report it)" : "") + ".");
         }
 
+        /// <summary>The material's texture slots, in a list that the next call uses again.</summary>
+        static List<int> TexturesOf(Material m)
+        {
+            m.GetTexturePropertyNameIDs(slots);
+            return slots;
+        }
+
         static void Need(Material m, float now)
         {
             if (m == null) return;
-            foreach (int id in m.GetTexturePropertyNameIDs())
+            foreach (int id in TexturesOf(m))
             {
                 if (!m.HasTexture(id)) continue;
                 var t = m.GetTexture(id);
@@ -169,7 +201,7 @@ namespace PerformanceFixes
                     if (toLoad.Count > 0) Load(toLoad.Dequeue());      // one a frame
                     else if (sor.inShipPhase)                             // bodies and mimics on a moon may still show a suit nobody wears
                         foreach (var e in byTexture.Values)
-                            if (e.loaded && now - e.lastNeeded > UnloadAfter) { Unload(e); break; }
+                            if (e.loaded && !e.stuck && now - e.lastNeeded > UnloadAfter) { Unload(e); break; }
                 }
                 catch (Exception e) { Plugin.Log.LogWarning("Lazy suits: " + e.Message); }
             }
@@ -180,7 +212,11 @@ namespace PerformanceFixes
             if (e.tex == null) { return; }
             var sw = Stopwatch.StartNew();
             bypass = true;
-            try { ImageConversion.LoadImage(e.tex, File.ReadAllBytes(e.path), false); e.tex.Apply(true, false); }
+            try
+            {
+                ImageConversion.LoadImage(e.tex, File.ReadAllBytes(e.path), false);
+                if (e.tex.isReadable) e.tex.Apply(true, !KeepReadable);   // true: the copy in main memory is dropped
+            }
             catch (Exception x) { Plugin.Log.LogWarning("Lazy suits: could not load " + Path.GetFileName(e.path) + ": " + x.Message); }
             finally { bypass = false; }
             loads++; loadMs += sw.Elapsed.TotalMilliseconds;
@@ -190,20 +226,38 @@ namespace PerformanceFixes
         static void Unload(Entry e)
         {
             if (e.tex == null) return;
+            bool readable = e.tex.isReadable;
+            if (!readable && refillFailed) { e.stuck = true; return; }
+            bool done = false;
             bypass = true;
-            try { ImageConversion.LoadImage(e.tex, placeholder, false); e.tex.Apply(true, false); e.loaded = false; }
+            try
+            {
+                done = ImageConversion.LoadImage(e.tex, placeholder, false) && e.tex.width == PlaceholderSize;
+                if (done && e.tex.isReadable) e.tex.Apply(true, false);
+            }
             catch (Exception x) { Plugin.Log.LogWarning("Lazy suits: " + x.Message); }
             finally { bypass = false; }
+            if (done) e.loaded = false;
+            if (readable) return;
+            // The first non-readable picture to be put back says whether this Unity can do it.
+            if (done && !refillTried)
+                Plugin.Log.LogInfo("Lazy suits: a picture with no second copy in memory was put back to its placeholder; pictures keep no second copy.");
+            refillTried = true;
+            if (done) return;
+            e.stuck = true;
+            refillFailed = true;
+            Plugin.Log.LogWarning($"Lazy suits: a picture with no second copy in memory could not be put back to its placeholder. Pictures loaded from now on keep their second copy (as before 0.3.3); the {CountNonReadable()} loaded without one stay loaded until the lobby ends.");
         }
 
         static int CountLoaded() { int n = 0; foreach (var e in byTexture.Values) if (e.loaded) n++; return n; }
+        static int CountNonReadable() { int n = 0; foreach (var e in byTexture.Values) if (e.loaded && e.tex != null && !e.tex.isReadable) n++; return n; }
 
         /// <summary>For other mods: the suit pictures on this material are decoded now (blocking) if they were held back.</summary>
         internal static void EnsureLoaded(Material m)
         {
             if (m == null || !Active) return;
             if (files == null) IndexFiles();
-            foreach (int id in m.GetTexturePropertyNameIDs())
+            foreach (int id in TexturesOf(m))
             {
                 if (!m.HasTexture(id)) continue;
                 var t = m.GetTexture(id);
