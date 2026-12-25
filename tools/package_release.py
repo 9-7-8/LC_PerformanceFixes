@@ -61,6 +61,6 @@ with zipfile.ZipFile(out) as z:
     assert set(z.namelist()) == {"manifest.json", "icon.png", "README.md", "CHANGELOG.md", "LICENSE", inner, pinner}, z.namelist()
     for i in z.infolist(): print("  ", i.filename, i.file_size)
 # private names, user paths, session ids: in the DLL and every packaged text
-r = subprocess.run([sys.executable, "-I", at("tools", "check_private.py"), dll, pdll, at("release", "README.md"), at("release", "CHANGELOG.md"), at("README.md")])
+r = subprocess.run([sys.executable, "-I", at("tools", "check_private.py"), dll, pdll, at("release", "README.md"), at("release", "CHANGELOG.md"), at("README.md"), at("DEVELOPERS.md")])
 assert r.returncode == 0, "check_private found something"
 print("PACKAGE", out, os.path.getsize(out) // 1024, "KB")
